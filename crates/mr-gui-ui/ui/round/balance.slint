@@ -1,0 +1,404 @@
+// The round's Balance and Receive (plan lane D23, D23-6; UI §12.2). Every
+// rule and text is refugium-view's `balance` model (src/balance_round.rs
+// sets BalanceBridge); these components show it and forward the holder's
+// actions. Neither screen reads by itself: a read runs when the screen opens
+// and when the holder presses Refresh (ruling S1).
+import { Theme } from "../theme.slint";
+import { SectionSurface, ActionNotice, Heading, IceButton, HoverTip } from "../widgets.slint";
+import { WizButton } from "../wizard/parts.slint";
+import { MrPanel, PanelView, RoundBridge, RoundPage, SelectableNotice, SelectableText } from "parts.slint";
+import { PageTitle } from "parts.slint";
+import { Route, ShellBridge } from "../bridge.slint";
+import { HelpBridge } from "../help.slint";
+import { NodeActions, NodeBridge } from "node.slint";
+import { SaveLoadBridge } from "save_dialog.slint";
+import { GridBanners, GridBridge, GridKey } from "../dashboard/grid.slint";
+
+import { DashboardPresentation } from "../dashboard/presentations.slint";
+
+// One row of the Receive picker (SP-9): its text, and whether choosing it opens a wallet.
+export struct PickerItem {
+    // The sentence under the refuge's name (a greyed row: its whole text).
+    text: string,
+    // The accessible label: the whole sentence with the refuge's name.
+    label: string,
+    // The hover text: the sentence with mr's full date form; empty when it reads as `text` does.
+    hover: string,
+    // The refuge's name, drawn as the row's heading; empty on a greyed row (C3b, boards win).
+    refuge: string,
+    // The glyph beside the name: 0 none, 1 the stopwatch (a wait refuge), 2 the calendar (a date refuge).
+    kind: int,
+    enabled: bool,
+}
+
+export global BalanceBridge {
+    // Spec 3.3.1: OP-OK or OP-SKIP of the accepted sitting import; stays on the dashboard header. Empty for none.
+    in property <string> import-banner;
+    // The header's Receive (SP-9, C1): off with the panel's text while no read with amounts
+    // exists; a press opens the picker, or the wallet that takes deposits when one refuge does.
+    in property <bool> header-receive-enabled;
+    in property <string> header-receive-reason;
+    // The visible line under the header buttons while Receive is off (board D2, W-D2-2).
+    in property <string> header-receive-needs;
+    // E17: the kit page line beside Receive while Receive is on.
+    in property <string> kit-line;
+    // Rewalk 1 (W-RCV-1): E18 holds Receive off, so a "Kits" button sits beside it.
+    in property <bool> receive-needs-kits;
+    callback open-kits();
+    callback header-receive();
+    // The picker over the dashboard: rows set by Rust, closed by Cancel, Esc or a choice.
+    in-out property <bool> picker-open;
+    in property <string> picker-title;
+    in property <string> picker-lead;
+    in property <string> picker-cancel;
+    in property <[PickerItem]> picker-rows;
+    callback picker-choose(int);
+    // The texts (refugium-view's `balance::texts`).
+    in property <string> balance-title;
+    in property <string> receive-label;
+    in property <string> refresh-label;
+    in property <string> copy-label;
+    in property <string> confirmed-label;
+    in property <string> unconfirmed-label;
+
+    // Balance: its text in place of every amount (the first line in amber
+    // when `amber`), the elapsed-time display, or the amounts.
+    in property <bool> refresh-enabled;
+    in property <string> refresh-reason;
+    // Whether Refresh's reason shows as its own line (walk1 N-2).
+    in property <bool> refresh-reason-shown: true;
+    in property <bool> has-sums;
+    in property <[string]> lines;
+    // The lines after the amber one (all of them when none is amber), joined
+    // with line breaks: one selectable block (R-4).
+    in property <string> lines-rest;
+    in property <bool> amber;
+    in property <[string]> elapsed;
+    in property <string> confirmed;
+    in property <string> unconfirmed;
+    // T-DB-08: one line per member with funds that the grid places in no cell.
+    in property <[string]> unplaced-lines;
+    in property <string> core-line;
+    in property <string> read-line;
+    // §12.2 "The offer note" (rescan ruling 2026-10-21): on Balance,
+    // Receive and Send while step 6 offers a rescan; empty otherwise.
+    in property <string> offer-note;
+    // The dashboard's total line (T-DB-02, T-DB-03) and the panel's T-EN-02
+    // button (empty: none).
+    in property <string> total-line;
+    in property <string> enter-label;
+    callback enter-restore();
+
+    // Receive.
+    in property <bool> recv-refresh-enabled;
+    in property <string> recv-refresh-reason;
+    in property <bool> recv-refresh-reason-shown: true;
+    in property <[string]> recv-lines;
+    // The lines after the amber one (all of them when none is amber), joined
+    // with line breaks: one selectable block (R-4).
+    in property <string> recv-lines-rest;
+    in property <bool> recv-amber;
+    in property <[string]> recv-elapsed;
+    in property <string> address;
+    in property <[string]> recv-lead;
+    // W2-V-07: plates of this card still not checked, above the address.
+    in property <[string]> recv-warnings;
+    in property <bool> has-panel;
+    in property <PanelView> panel;
+    in property <[string]> amber-block;
+    in property <string> until;
+
+    // Balance is opened (Restore step 6's Continue, or back from Receive):
+    // a read when its Refresh is enabled.
+    callback opened();
+    callback refresh();
+    // Send (D23-7, §12.3): the button on Balance, enabled only while Balance
+    // shows amounts, otherwise disabled with Balance's text.
+    in property <bool> send-enabled;
+    in property <string> send-reason;
+
+    // The Receive here section (SP-9): its texts (set once by Rust), and T-RH-02's press, a
+    // Receive read for the wallet shown.
+    in property <string> receive-here-heading;
+    in property <string> empty-box-text;
+    callback show-address();
+    // Send is opened from Balance: no call (MD24-10).
+    callback send-opened();
+    // Refresh the wait (0) or Move forward (1) is opened from the wallet shown (SP-11).
+    callback action-opened(int);
+    // S-8: the move-in of variant s is opened from the wallet shown.
+    callback variant-move-in(int);
+    // The wallet screen shown changed (shell.rs): draw its body from the latest read.
+    callback wallet-changed();
+    // Copy the address (§8 step 9's clipboard rule).
+    callback copy();
+    // Rust-only: a read's result arriving.
+    callback read-ended();
+    callback receive-ended();
+}
+
+component Muted inherits Text {
+    font-family: Theme.body;
+    font-size: Theme.body-min;
+    color: Theme.text-muted;
+    wrap: word-wrap;
+}
+
+export component Body inherits Text {
+    font-size: Theme.body-size;
+    color: Theme.text;
+    wrap: word-wrap;
+}
+
+// A screen's text in place of its amounts or address.
+export component TextLines inherits VerticalLayout {
+    in property <[string]> lines;
+    in property <bool> amber;
+    // The lines after the amber one (all of them when none is amber), one
+    // block (R-4).
+    in property <string> rest;
+    in property <[string]> elapsed;
+    spacing: Theme.sp-12;
+    if root.amber && root.lines.length > 0: lines-amber := SelectableNotice { text: root.lines[0]; font-size: Theme.body-size; }
+    if root.rest != "": lines-body := SelectableText {
+        text: root.rest;
+        font-family: Theme.body;
+        font-size: Theme.body-size;
+        color: Theme.text;
+    }
+    for e in root.elapsed: Muted { text: e; }
+}
+
+export component RefreshRow inherits VerticalLayout {
+    in property <bool> enabled;
+    in property <string> reason;
+    // The dashboard's one bright-bordered button (SP-6).
+    in property <bool> primary: false;
+    // False when the reason is the screen's text in place of its amounts
+    // or address, shown just under Refresh: §12.2's "disabled with the text
+    // above" is that one text, so it is not shown twice (walk1 N-2). The
+    // button still carries it as its reason.
+    in property <bool> show-reason: true;
+    // A counter: each change moves the keyboard focus to the button (GR-10.5).
+    in property <int> grab: 0;
+    callback pressed();
+    spacing: Theme.sp-8;
+    HorizontalLayout {
+        alignment: start;
+        WizButton {
+            grab: root.grab;
+            label: BalanceBridge.refresh-label;
+            icon: "M20 12a8 8 0 1 1-3-6.2 M20 4v4h-4";
+            primary: root.primary;
+            enabled: root.enabled;
+            reason: root.reason;
+            clicked => { root.pressed(); }
+        }
+    }
+    if root.show-reason && root.reason != "": Muted { text: root.reason; }
+}
+
+// The panel card of the no-sums dashboard (board D2): the panel with its 1 px edge.
+component PanelCard inherits SectionSurface {
+    surface-color: Theme.card;
+    edge: Theme.line-soft;
+    radius: Theme.r-12;
+    VerticalLayout {
+        padding: Theme.sp-18;
+        spacing: Theme.sp-12;
+        alignment: start;
+        @children
+    }
+}
+
+component BalanceHeader inherits HorizontalLayout {
+    in property <bool> inline-actions;
+    spacing: Theme.sp-24;
+    if !GridBridge.shown || (Theme.map && !Theme.station-map): PageTitle { text: BalanceBridge.balance-title; horizontal-stretch: 1; }
+    VerticalLayout {
+        spacing: Theme.sp-8;
+        alignment: start;
+        if !GridBridge.shown || (Theme.map && !Theme.station-map): dashboard-total := SelectableText {
+            text: BalanceBridge.total-line;
+            font-family: Theme.body;
+            font-size: Theme.body-size;
+            color: Theme.text;
+        }
+        if BalanceBridge.has-sums: balance-read-line := SelectableText {
+            text: BalanceBridge.read-line;
+            font-family: Theme.body;
+            font-size: Theme.body-min;
+            color: Theme.text-muted;
+        }
+        GridLayout {
+            spacing: Theme.sp-8;
+            if BalanceBridge.has-sums: RefreshRow {
+                row: 0; col: 0;
+                primary: false;
+                grab: GridBridge.grab-recheck;
+                enabled: BalanceBridge.refresh-enabled;
+                reason: BalanceBridge.refresh-reason;
+                show-reason: BalanceBridge.refresh-reason-shown;
+                pressed => { BalanceBridge.refresh(); }
+            }
+            HorizontalLayout {
+                row: root.inline-actions ? 0 : 1; col: root.inline-actions ? 1 : 0;
+                alignment: start;
+                HoverTip {
+                    tip: BalanceBridge.header-receive-enabled ? "" : BalanceBridge.header-receive-needs;
+                    tip-width: 340px;
+                    WizButton {
+                        label: BalanceBridge.receive-label;
+                        icon: "M17 7 7 17 M7 9v8h8";
+                        enabled: BalanceBridge.header-receive-enabled;
+                        reason: BalanceBridge.header-receive-reason;
+                        clicked => { BalanceBridge.header-receive(); }
+                    }
+                }
+                if BalanceBridge.receive-needs-kits: IceButton {
+                    label: "Kits";
+                    clicked => { BalanceBridge.open-kits(); }
+                }
+            }
+            HorizontalLayout {
+                row: root.inline-actions ? 0 : 2; col: root.inline-actions ? 2 : 0;
+                alignment: start;
+                IceButton {
+                    label: "How Refugium works";
+                    icon: "M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z M9 4v16";
+                    grab: HelpBridge.header-grab;
+                    clicked => { HelpBridge.explainer-header = true; HelpBridge.explainer-start = false; HelpBridge.explainer-open = true; }
+                }
+            }
+        }
+        // D2 (boards win): the Receive reason as a visible line, not only the button's description.
+        if !BalanceBridge.header-receive-enabled && BalanceBridge.header-receive-needs != "": Muted {
+            text: BalanceBridge.header-receive-needs;
+        }
+        if BalanceBridge.kit-line != "": Muted {
+            text: BalanceBridge.kit-line;
+        }
+    }
+}
+
+export component BalanceScreen inherits RoundPage {
+    callback back();
+    mouse-drag-pan-enabled: !GridBridge.shown || (Theme.map && !Theme.station-map);
+    in property <length> available;
+    property <length> grid-inset: GridBridge.shown && (Theme.cards || Theme.guided) ? clamp(root.available * 0.045, Theme.sp-16, 72px) : Theme.page-inset;
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        padding: root.grid-inset;
+        spacing: Theme.sp-18;
+        alignment: start;
+        // The eyebrow above the title (board D1, architect Q25).
+        if !GridBridge.shown || !Theme.compact-grid: Text {
+            text: SaveLoadBridge.dashboard-eyebrow;
+            font-family: Theme.body;
+            font-size: Theme.body-min;
+            color: Theme.text-muted;
+        }
+        // Spec 3.3.1: OP-OK or OP-SKIP stays on the dashboard header.
+        if BalanceBridge.import-banner != "": Body { text: BalanceBridge.import-banner; }
+        // SP-6 header: the title at the left; at the right the total line,
+        // the read line (only with amounts) and the Recheck balance button.
+        if !GridBridge.shown || (Theme.map && !Theme.station-map): BalanceHeader { inline-actions: root.available >= 1100px; }
+        if BalanceBridge.offer-note != "": offer-note := SelectableNotice { text: BalanceBridge.offer-note; font-size: Theme.body-size; }
+        // D2 (boards win): with no read, the panel's text and its buttons stand in one card headed
+        // "Your refuges on one time line"; node synced, Recheck balance is there too (frames 4 and 5).
+        if !BalanceBridge.has-sums: PanelCard {
+            accessible-role: groupbox;
+            accessible-label: "Your refuges on one time line";
+            Text {
+                text: "Your refuges on one time line";
+                font-family: Theme.body;
+                font-size: Theme.body-size;
+                font-weight: 600;
+                color: Theme.text;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+            TextLines {
+                lines: BalanceBridge.lines;
+                amber: BalanceBridge.amber;
+                rest: BalanceBridge.lines-rest;
+                elapsed: BalanceBridge.elapsed;
+            }
+            if BalanceBridge.enter-label != "": HorizontalLayout {
+                alignment: start;
+                IceButton {
+                    label: BalanceBridge.enter-label;
+                    clicked => { BalanceBridge.enter-restore(); }
+                }
+            }
+            if !NodeBridge.synced: NodeActions { }
+            if NodeBridge.synced: RefreshRow {
+                primary: true;
+                grab: GridBridge.grab-recheck;
+                enabled: BalanceBridge.refresh-enabled;
+                reason: BalanceBridge.refresh-reason;
+                show-reason: BalanceBridge.refresh-reason-shown;
+                pressed => { BalanceBridge.refresh(); }
+            }
+        }
+        if BalanceBridge.has-sums && BalanceBridge.enter-label != "": HorizontalLayout {
+            alignment: start;
+            IceButton {
+                label: BalanceBridge.enter-label;
+                clicked => { BalanceBridge.enter-restore(); }
+            }
+        }
+        if BalanceBridge.has-sums && !NodeBridge.synced: NodeActions { }
+        // The grid (design/SPEC_grid.md): only with a read with amounts (GR-3.1).
+        // The arrival banners above the panel (GR-12), the key below it (GR-13.3).
+        if GridBridge.shown && (GridBridge.main-shown || GridBridge.var-shown): GridBanners { }
+        if GridBridge.shown: DashboardPresentation { available: root.available - 2 * root.grid-inset; }
+        if GridBridge.shown && (!Theme.map || Theme.station-map) && GridBridge.earlier-button != "": HorizontalLayout {
+            alignment: start;
+            IceButton { label: GridBridge.earlier-button; clicked => { GridBridge.toggle-earlier(); } }
+        }
+        if GridBridge.shown && (!Theme.map || Theme.station-map): BalanceHeader { inline-actions: root.available >= 1100px; }
+        if GridBridge.shown && Theme.map && !Theme.station-map: GridKey { }
+        if BalanceBridge.has-sums: VerticalLayout {
+            spacing: Theme.sp-14;
+            HorizontalLayout {
+                spacing: Theme.sp-32;
+                alignment: start;
+                VerticalLayout {
+                    Muted { text: BalanceBridge.confirmed-label; }
+                    balance-confirmed := SelectableText {
+                        text: BalanceBridge.confirmed;
+                        font-family: Theme.mono;
+                        font-size: Theme.body-size;
+                        color: Theme.text;
+                    }
+                }
+                VerticalLayout {
+                    Muted { text: BalanceBridge.unconfirmed-label; }
+                    balance-unconfirmed := SelectableText {
+                        text: BalanceBridge.unconfirmed;
+                        font-family: Theme.mono;
+                        font-size: Theme.body-size;
+                        color: Theme.text;
+                    }
+                }
+            }
+            for line in BalanceBridge.unplaced-lines: SelectableText {
+                text: line;
+                font-family: Theme.body;
+                font-size: Theme.body-size;
+                color: Theme.text;
+            }
+            if BalanceBridge.core-line != "": balance-core-line := SelectableText {
+                text: BalanceBridge.core-line;
+                font-family: Theme.body;
+                font-size: Theme.body-size;
+                color: Theme.text;
+            }
+        }
+        if Theme.compact-grid && GridBridge.shown: HorizontalLayout {
+            alignment: start;
+            IceButton { label: "Back to start"; clicked => { root.back(); } }
+        }
+    }
+}

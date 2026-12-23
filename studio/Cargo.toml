@@ -1,0 +1,43 @@
+# In the wallet's source tree:
+# Refugium Studio (trial). A workspace of its OWN, with its own Cargo.lock: the
+# product's workspace (../Cargo.toml) never sees it, so no default or release
+# build of mr-gui contains any of it (scripts/studio-check.sh proves that).
+[workspace]
+resolver = "3"
+members = ["engine", "window"]
+exclude = ["app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0 OR Unlicense"
+publish = false
+
+[workspace.dependencies]
+slint = { version = "=1.18.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "accessibility",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+    "unstable-winit-030",
+] }
+slint-build = "=1.18.1"
+slint-interpreter = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2", "internal-highlight"] }
+i-slint-core = { version = "=1.18.1", default-features = false }
+i-slint-compiler = { version = "=1.18.1", default-features = false }
+i-slint-backend-testing = "=1.18.1"
+vtable = "*"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# A path dependency's own patches do not apply to this workspace, so this patch
+# is repeated exactly from the wallet's Cargo.toml.
+[patch.crates-io]
+accesskit_atspi_common = { path = "../third_party/accesskit_atspi_common" }
+
+[profile.dev]
+opt-level = 2
+debug = "line-tables-only"

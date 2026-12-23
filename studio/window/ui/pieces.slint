@@ -1,0 +1,54 @@
+// Small previews of the app's own pieces, for the Add tab: the wallet's own
+// components, drawn with the wallet's Theme, so a piece looks here as it looks
+// on a screen.
+import { Theme } from "../../../crates/mr-gui-ui/ui/theme.slint";
+import { ActionNotice, IceButton, Icon, Panel, SectionSurface, Shield } from "../../../crates/mr-gui-ui/ui/widgets.slint";
+import { GuardedField, PageIntro, PageTitle, Pill, PillRow, RowTitle, SectionTitle, StepHead, StepKicker } from "../../../crates/mr-gui-ui/ui/round/parts.slint";
+import { Body } from "../../../crates/mr-gui-ui/ui/round/balance.slint";
+import { NoteCard } from "../../../crates/mr-gui-ui/ui/wizard/parts.slint";
+
+export component PiecePreview inherits Rectangle {
+    in property <string> id;
+    background: Theme.ground;
+    border-radius: 4px;
+    clip: true;
+    height: 96px;
+    VerticalLayout {
+        padding: 8px;
+        alignment: center;
+        if id == "page-title": PageTitle { text: "Page title"; }
+        if id == "section-title": SectionTitle { text: "Section title"; }
+        if id == "row-title": RowTitle { text: "Row title"; }
+        if id == "step-kicker": StepKicker { text: "STEP 1 OF 3"; }
+        if id == "step-head": StepHead { kicker: "STEP 1 OF 3"; title: "Step title"; intro: "What this step is for."; }
+        if id == "intro": PageIntro { text: "A line or two that say what this part is for."; }
+        if id == "body": Body { text: "Ordinary text."; }
+        if id == "button": HorizontalLayout { alignment: start; IceButton { label: "Button"; } }
+        if id == "main-button": HorizontalLayout { alignment: start; IceButton { label: "Continue"; primary: true; } }
+        if id == "pill-row": PillRow {
+            Pill { label: "First"; chosen: true; }
+            Pill { label: "Second"; }
+            Pill { label: "Third"; }
+        }
+        if id == "pill": HorizontalLayout { alignment: start; Pill { label: "Choice"; } }
+        if id == "field": GuardedField { label: "Label"; }
+        if id == "panel": Panel {
+            VerticalLayout {
+                padding: Theme.sp-8;
+                spacing: 2px;
+                SectionTitle { text: "Panel title"; }
+                Body { text: "What the panel holds."; }
+            }
+        }
+        if id == "section": SectionSurface {
+            VerticalLayout { padding: Theme.sp-8; Body { text: "A section of the page."; } }
+        }
+        if id == "notice": ActionNotice { text: "Something to know before going on."; }
+        if id == "note-card": NoteCard { lead: "NOTE"; body: "Something worth knowing here."; }
+        if id == "icon": HorizontalLayout {
+            alignment: center;
+            Icon { width: 40px; height: 40px; d: "M5 12.5 L10 17.5 L19 7"; stroke: Theme.ice; }
+        }
+        if id == "shield": HorizontalLayout { alignment: center; Shield { height: 72px; } }
+    }
+}

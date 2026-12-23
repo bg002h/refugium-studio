@@ -1,0 +1,398 @@
+// The Node screen (plan lane D23, D23-2; UI §4.2.1 "Screen 'Node'"): the
+// fields, Connect, the node state's text and Retry, the running job's line,
+// "Not used until you press Connect." and, under "Show details", the signet
+// challenge line. Every
+// rule and text is refugium-node's (src/node_screen.rs sets NodeBridge);
+// this screen only shows it and forwards the holder's actions.
+import { Motion, Theme } from "../theme.slint";
+import { ArriveIn, FadeInText, Heading, IceButton } from "../widgets.slint";
+import { GuardedField, PageTitle, RoundPage, SelectableNotice, SelectableText, StepKicker } from "parts.slint";
+import { Route, ShellBridge } from "../bridge.slint";
+
+export global NodeBridge {
+    // The node state's name (the status bar) and its text ("" for Synced and
+    // Not connected).
+    in property <string> state-name: "Not connected";
+    in property <string> state-text;
+    in property <bool> show-retry;
+    // The rail's node mark's second line, "Block <height>" (architect Q20); empty for none.
+    in property <string> block-line;
+    // The node state is Synced (the Node screen's opener shows only while it
+    // is not: §4.2.1 "Screen 'Node'", D23-8 STOP 1 (a)).
+    in property <bool> synced;
+    // A Connect runs.
+    in property <bool> connecting;
+    // Any job runs: Connect, Retry and the fields are disabled, with its line
+    // (UI §4.2.1 "One Core job at a time").
+    in property <bool> job-running;
+    in property <string> job-line;
+    in property <bool> can-connect: true;
+    in-out property <string> port;
+    in-out property <string> cookie-file;
+    // Under Port while it holds no port (D23-2 STOP 1): "Port: from 1 to 65535."
+    in property <string> port-refusal;
+    in property <string> port-note;
+    in property <string> cookie-note;
+    in property <string> challenge;
+    // "Show details", open or closed: one state for the session, shared by
+    // the Node screen and Restore step 1 (UI §4.2.1 "Layout", R-2).
+    in-out property <bool> details-open: false;
+    // While Synced (UI §4.2.1 "Connected", D24-E16; PROVISIONAL P-2): the
+    // Connected line, and "Continue to <place>" with its label.
+    in property <string> connected-line;
+    in property <string> continue-label;
+    in property <bool> show-continue;
+    // A change focuses "Continue to <place>": a Connect started on the Node
+    // screen gave Synced while the Node screen is shown (D24-E32 (2)).
+    in property <int> focus-continue;
+    // The first-run line, while it shows (PROVISIONAL P-5), and the
+    // remembered cookie files other than the field's path, most recent
+    // first (PROVISIONAL P-3; D24-E17).
+    in property <string> first-run-line;
+    in property <[string]> remembered;
+    callback use-path(string);
+    callback forget-path(string);
+    // The serial the button last took the focus for (ContinueButton): the
+    // button is made when Synced arrives, after the serial changed.
+    in-out property <int> continue-focused: 0;
+    // The chain bound to this wallet window.
+    in property <string> band: "Signet";
+    in property <string> other-network;
+    in property <string> launch-error;
+    callback open-other-network();
+    callback connect();
+    callback continue-pressed();
+    callback edit-port(string);
+    callback edit-cookie(string);
+    // Rust-only: the start-up try (src/shell.rs `start_up_connect`), and a
+    // Connect's result arriving on the UI thread.
+    callback start-up();
+    callback job-ended();
+    // Rust-only: a discovery's result arriving on the UI thread (R2).
+    callback discovery-ended();
+}
+
+// A value shown, not editable: its label, then the value.
+component ShownValue inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: Theme.sp-6;
+    Text {
+        text: root.label;
+        font-family: Theme.body;
+        font-size: Theme.body-min;
+        color: Theme.text-muted;
+    }
+    // The value, selectable (D24-E30; node-address, node-signin).
+    value-block := SelectableText {
+        text: root.value;
+        font-family: Theme.mono;
+        font-size: Theme.body-size;
+        color: Theme.text;
+        min-width: 0px;
+    }
+}
+
+component Note inherits Text {
+    font-family: Theme.body;
+    font-size: Theme.body-min;
+    color: Theme.text-muted;
+    wrap: word-wrap;
+    // A long word breaks anywhere inside the Node form's column (D24-E13).
+    min-width: 0px;
+}
+
+// The Node screen's opener on a screen that needs the node, shown while the
+// node is not Synced (UI §4.2.1 "Screen 'Node'"; D23-8 STOP 1 (a),
+// PROVISIONAL): the start screen's label; it opens the Node screen and makes
+// no call.
+export component NodeOpener inherits HorizontalLayout {
+    alignment: start;
+    IceButton {
+        label: "Connect to your node";
+        clicked => { ShellBridge.navigate(Route.node); }
+    }
+}
+
+// Beside the node state's text in place of amounts, an address or Send's
+// fields: the state's "Retry" (§4.2.1 Node not reachable, "with 'Retry'";
+// D23-8 STOP 1 (b), and (c) for the other states, PROVISIONAL), which runs a
+// Connect like the Node screen's own, and the Node screen's opener.
+export component NodeActions inherits HorizontalLayout {
+    alignment: start;
+    spacing: Theme.sp-12;
+    if NodeBridge.show-retry: IceButton {
+        label: "Retry";
+        enabled: NodeBridge.can-connect;
+        clicked => { NodeBridge.connect(); }
+    }
+    if !NodeBridge.synced: NodeOpener { }
+}
+
+// The Node screen's form, without its scrolling: Restore's step 1 shows it
+// in Restore's page, under the stacked step rail on a narrow window (walk1
+// N-8).
+// The Node form's column (UI §4.2.1 "Layout", D24-E13): its parts top to
+// bottom, each filling its width. NodeForm sets its width.
+component NodeColumn inherits Rectangle {
+    VerticalLayout {
+        spacing: Theme.sp-20;
+        @children
+    }
+}
+
+// "Continue to <place>" (UI §4.2.1 "Connected"): a primary button that opens
+// the screen shown when the Node screen opened, and makes no call itself. A
+// change of NodeBridge.focus-continue focuses it, and so does the serial it
+// has not yet taken when it is made (D24-E32 (2): node_screen changes the
+// serial only while the Node screen is shown).
+component ContinueButton inherits HorizontalLayout {
+    alignment: start;
+    property <int> serial: NodeBridge.focus-continue;
+    function take-focus() {
+        if (NodeBridge.continue-focused != NodeBridge.focus-continue) {
+            NodeBridge.continue-focused = NodeBridge.focus-continue;
+            b.focus();
+        }
+    }
+    changed serial => { root.take-focus(); }
+    init => { root.take-focus(); }
+    b := IceButton {
+        label: NodeBridge.continue-label;
+        primary: true;
+        clicked => { NodeBridge.continue-pressed(); }
+    }
+}
+
+// "Cookie files that worked before:" (UI §4.2.1 "Remembered cookie files",
+// D24-E17; PROVISIONAL P-3): the heading, with a field label's look, then
+// one row per path: the path on its own line, as wide as the column, then
+// "Use this file" and "Forget" under it from the column's left edge
+// (D24-E32 (19), (20)). Both are disabled while a job runs and make no call.
+component RememberedCookieFiles inherits VerticalLayout {
+    spacing: Theme.sp-10;
+    node-remembered-heading := Text {
+        text: "Cookie files that worked before:";
+        font-family: Theme.body;
+        font-size: Theme.body-min;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+        min-width: 0px;
+    }
+    for p in NodeBridge.remembered: VerticalLayout {
+        spacing: Theme.sp-6;
+        node-remembered-path := SelectableText {
+            text: p;
+            font-family: Theme.mono;
+            font-size: Theme.body-min;
+            color: Theme.text;
+            min-width: 0px;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.sp-12;
+            IceButton {
+                label: "Use this file";
+                spoken: "Use " + p;
+                enabled: !NodeBridge.job-running;
+                clicked => { NodeBridge.use-path(p); }
+            }
+            IceButton {
+                label: "Forget";
+                spoken: "Forget " + p;
+                enabled: !NodeBridge.job-running;
+                clicked => { NodeBridge.forget-path(p); }
+            }
+        }
+    }
+}
+
+// "Show details" (UI §4.2.1 "Layout", D24-E13; PROVISIONAL P-4): a button
+// spoken as one that can expand, "Hide details" while expanded, with the
+// signet challenge line under it. Its state is NodeBridge.details-open, one
+// for the session (the Node screen and Restore step 1 share it, R-2); it
+// makes no call.
+component ShowDetails inherits VerticalLayout {
+    spacing: Theme.sp-12;
+    HorizontalLayout {
+        alignment: start;
+        IceButton {
+            label: NodeBridge.details-open ? "Hide details" : "Show details";
+            expandable: true;
+            expanded: NodeBridge.details-open;
+            clicked => { NodeBridge.details-open = !NodeBridge.details-open; }
+        }
+    }
+    // M8: the revealed line arrives over 380 ms, by a pointer press; hiding is instant.
+    if NodeBridge.details-open: ArriveIn {
+        length: Motion.reveal;
+        node-challenge := SelectableText {
+            text: NodeBridge.challenge;
+            font-family: Theme.body;
+            font-size: Theme.body-min;
+            color: Theme.text-muted;
+            min-width: 0px;
+        }
+    }
+}
+
+// The Node screen's form, without its scrolling: Restore's step 1 shows it
+// in Restore's page, under the stacked step rail on a narrow window (walk1
+// N-8). Its column is centred in the width the form is given, 720 px wide or
+// that whole width when it is less: set, never taken from its content, so it
+// is the same before and after a Connect (D24-E13, W-2). Every text in it
+// has no minimum width, so a long word (a path, a hex string) breaks
+// anywhere rather than widen the column.
+export component NodeForm inherits Rectangle {
+    // The Node screen's form (not Restore step 1's): it shows "Continue to
+    // <place>" while Synced.
+    in property <bool> node-screen: false;
+    // Restore step 1's kicker (§12.1, D24-E18); empty on the Node screen,
+    // which has none (§5.2).
+    in property <string> kicker;
+    in property <string> kicker-spoken;
+    min-width: 0px;
+    min-height: col.min-height;
+    preferred-height: col.preferred-height;
+    col := NodeColumn {
+        x: (root.width - self.width) / 2;
+        y: 0px;
+        width: min(720px, root.width);
+        height: root.height;
+        // The kicker (Restore step 1) and the page title; 26 px under the
+        // title with a kicker (Restore's step pages, D24-E33 (6)), the
+        // column's 20 px on the Node screen.
+        VerticalLayout {
+            spacing: Theme.sp-8;
+            padding-bottom: root.kicker != "" ? Theme.sp-6 : 0px;
+            if root.kicker != "": StepKicker {
+                text: root.kicker;
+                spoken: root.kicker-spoken;
+                min-width: 0px;
+            }
+            PageTitle { text: "Node"; min-width: 0px; }
+        }
+        // The first-run line: body text, no icon, not amber (D24-E32 (19)).
+        if NodeBridge.first-run-line != "": node-first-run := SelectableText {
+            text: NodeBridge.first-run-line;
+            font-family: Theme.body;
+            font-size: Theme.body-size;
+            color: Theme.text;
+            min-width: 0px;
+        }
+        // PROVISIONAL P-4; a note's look (D24-E32 (19)).
+        node-network := SelectableText {
+            text: "Network: " + NodeBridge.band;
+            font-family: Theme.body;
+            font-size: Theme.body-min;
+            color: Theme.text-muted;
+            min-width: 0px;
+        }
+        node-address := ShownValue { label: "Address"; value: "127.0.0.1"; }
+        VerticalLayout {
+            spacing: Theme.sp-6;
+            GuardedField {
+                label: "Port";
+                text <=> NodeBridge.port;
+                enabled: !NodeBridge.job-running;
+                edited(t) => { NodeBridge.edit-port(t); }
+            }
+            if NodeBridge.port-refusal != "": node-port-refusal := SelectableText {
+                text: NodeBridge.port-refusal;
+                font-family: Theme.body;
+                font-size: Theme.body-min;
+                color: Theme.text-muted;
+                min-width: 0px;
+            }
+            if NodeBridge.port-note != "": Note { text: NodeBridge.port-note; }
+        }
+        // Sign in with: the name of a choice, in Plex Sans (§5.2; R-4).
+        node-signin := VerticalLayout {
+            spacing: Theme.sp-6;
+            Text {
+                text: "Sign in with";
+                font-family: Theme.body;
+                font-size: Theme.body-min;
+                color: Theme.text-muted;
+            }
+            signin-value := SelectableText {
+                text: "Cookie file";
+                font-family: Theme.body;
+                font-size: Theme.body-size;
+                color: Theme.text;
+                min-width: 0px;
+            }
+        }
+        VerticalLayout {
+            spacing: Theme.sp-6;
+            GuardedField {
+                label: "Cookie file";
+                text <=> NodeBridge.cookie-file;
+                enabled: !NodeBridge.job-running;
+                edited(t) => { NodeBridge.edit-cookie(t); }
+            }
+            if NodeBridge.cookie-note != "": Note { text: NodeBridge.cookie-note; }
+        }
+        if NodeBridge.remembered.length > 0: RememberedCookieFiles { }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.sp-16;
+            IceButton {
+                label: "Connect";
+                // A secondary button while Synced (UI §4.2.1 "Connected").
+                primary: !NodeBridge.synced;
+                enabled: NodeBridge.can-connect;
+                clicked => { NodeBridge.connect(); }
+            }
+            // M4: the line arrives over 220 ms (it was the Footer's; the Footer left this round, E21).
+            if NodeBridge.job-running: FadeInText {
+                text: NodeBridge.job-line;
+                font-family: Theme.body;
+                font-size: Theme.body-size;
+                color: Theme.text;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                min-width: 0px;
+                horizontal-stretch: 1;
+            }
+        }
+        // The Connected line (UI §4.2.1 "Connected"; D24-E32 (4)).
+        if NodeBridge.connected-line != "": node-connected := SelectableNotice {
+            text: NodeBridge.connected-line;
+            icon: "M5 12l5 5 9-10";
+            icon-color: Theme.ice;
+            color: Theme.text;
+            font-family: Theme.body;
+            font-size: Theme.body-size;
+            min-width: 0px;
+        }
+        if NodeBridge.show-continue && root.node-screen: ContinueButton { }
+        if NodeBridge.state-text != "": node-state := SelectableNotice {
+            text: NodeBridge.state-text;
+            font-size: Theme.body-size;
+            min-width: 0px;
+        }
+        if NodeBridge.show-retry: HorizontalLayout {
+            alignment: start;
+            IceButton {
+                label: "Retry";
+                enabled: NodeBridge.can-connect;
+                clicked => { NodeBridge.connect(); }
+            }
+        }
+        if NodeBridge.challenge != "": ShowDetails { }
+    }
+}
+
+// The Node screen's page: a round page, which keeps a focused block and its
+// ring in view (D24-E30; walk 1 I-1).
+export component NodeScreen inherits RoundPage {
+    content-height: col.preferred-height;
+    col := VerticalLayout {
+        padding-top: 40px;
+        padding-bottom: 40px;
+        padding-left: Theme.page-inset;
+        padding-right: Theme.page-inset;
+        NodeForm { node-screen: true; }
+    }
+}

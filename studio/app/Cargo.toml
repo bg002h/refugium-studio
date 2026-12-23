@@ -1,0 +1,26 @@
+[package]
+name = "studio-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mr-studio-app"
+path = "src/main.rs"
+
+[dependencies]
+mr-gui = { path = "../../crates/mr-gui" }
+mr-gui-ui = { path = "../../crates/mr-gui-ui" }
+refugium-view = { path = "../../crates/refugium-view" }
+refugium-node = { path = "../../crates/refugium-node" }
+slint = { workspace = true, features = ["live-preview"] }
+slint-interpreter = { workspace = true }
+i-slint-core = { workspace = true }
+i-slint-compiler = { workspace = true }
+vtable = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+studio-engine = { path = "../engine" }
+glow = "0.18"

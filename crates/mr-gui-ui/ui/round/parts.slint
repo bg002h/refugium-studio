@@ -1,0 +1,760 @@
+// The round's shared parts (plan lane D23, D23-1): the guarded text field
+// every field of D23-2 to D23-7 uses (UI §4.6.1 "No other field takes a
+// seed"), the panel "What mr printed" with its legend (UI §4.1.1), and the
+// line shown while an mr call runs. Every rule and text is computed in Rust
+// (refugium-view's `field_guard` and `mr_panel`; src/round_fields.rs and
+// src/worker.rs): these components only show it and forward the user's
+// actions through `RoundBridge`.
+import { Motion, Theme } from "../theme.slint";
+import { ActionNotice, FocusRing, Heading, IceButton, Icon, Panel, PageKey, Paging, PulseDot } from "../widgets.slint";
+
+// One step of a step rail (Create's and Restore's). Lives here so that Create's screen can
+// import Restore's bridge (Create's finish, SP-4 item 3) with no import cycle.
+export struct CrRail {
+    number: int,
+    // The disc's numeral, Arabic (D24-E37).
+    numeral: string,
+    // Its status (§8.3 "The rail", D24-E21): 0 none, 1 done, 2 needs
+    // attention.
+    status: int,
+    title: string,
+    open: bool,
+    current: bool,
+    reason: string,
+}
+
+// What Rust's guard decided for one edit. Fails closed: the default (no
+// guard installed) refuses and clears (FOLLOWUPS
+// gui-d23-1-whole-diff-deferred-minors M-1).
+export struct FieldEdit {
+    // Whether the seed and length rules let it through; otherwise the field then holds
+    // `text` ("").
+    accepted: bool,
+    text: string,
+    // The rule's text after a refusal, else empty.
+    message: string,
+    // Whether a seed refusal: the field then stays refused (swallows every
+    // edit, keeps the text) until Enter or focus loss.
+    latch: bool,
+}
+
+// One panel line, as refugium-view's `mr_panel::PanelLine`.
+export struct PanelLine {
+    text: string,
+    // Begins `warning: `: the amber icon.
+    warning: bool,
+    // Begins `mr: `: also shown in amber at the panel's top.
+    failure: bool,
+}
+
+// The panel as Rust built it (src/round_fields.rs `panel_view`).
+export struct PanelView {
+    title: string,
+    lines: [PanelLine],
+    top: [string],
+    legend: [string],
+    copy-label: string,
+    copy-text: string,
+}
+
+export global RoundBridge {
+    // The Create overview covers the page: the controls under it are off (FH).
+    in property <bool> covered: false;
+    // The seed rule, then the length rule, on a field's whole text, for the
+    // field's class (0 a one-line value, 1 a name, 2 multi-line; Rust holds
+    // each class's limit). Rust also clears the clipboard after a paste the
+    // seed rule refused.
+    callback guard(string, int) -> FieldEdit;
+    // `guard` for a field that takes public records: the seed rule also
+    // refuses a seed backup in a SeedQR form, and at Enter (the bool) a value
+    // of list words only, with the seed-backup line.
+    callback guard-public(string, int, bool) -> FieldEdit;
+    // The length rule alone (100 characters), on a password field's whole text.
+    callback guard-secret(string) -> FieldEdit;
+    // "Copy all": put this text on the clipboard.
+    callback copy(string);
+    // Receive's "Copy" (§8 step 9's clipboard rule): put this text on the
+    // clipboard excluded from clipboard history, and clear it after 60
+    // seconds.
+    callback copy-excluded(string);
+    // How many mr calls are running (src/worker.rs `mr_call`).
+    in property <int> mr-running: 0;
+    in property <string> working-text;
+}
+
+// Selectable text: a read-only text input holding a whole block of lines
+// (they are joined with line breaks). It takes keyboard focus, so its text
+// can be selected and copied from the keyboard, and shows the focus ring
+// while it has it (UI §5.5). One block is one Tab stop however many lines it
+// holds: one stop per line put about 168 stops between Create step 4's
+// "Copy all" and "Save as text file…" (walk1 I-1). It keeps the look of the
+// text it replaces (font, size, colour; D24-E30), and always shows its
+// value: Slint 1.18.1's read-only TextInput still pastes the selection
+// clipboard on a middle-click, which also cuts the text's binding, so
+// `edited` sets the text back and a `changed` on the value sets it again
+// (walk2 r1 C-1). With `in-page` false (the status bar's block) focusing it
+// scrolls no page (D24-E32 (5)). Nothing hides the text cursor (D24-E32 (6)).
+export component SelectableText {
+    in property <string> text;
+    in property <length> font-size: Theme.body-min;
+    in property <string> font-family: Theme.mono;
+    in property <color> color: Theme.text;
+    in property <int> font-weight: 400;
+    in property <bool> in-page: true;
+    // The selection's ends, for the harness's tests (SelectableHarness).
+    out property <int> anchor: input.anchor-position-byte-offset;
+    out property <int> cursor: input.cursor-position-byte-offset;
+    // The wrapped text's height at the width it has now (a layout's own estimate is unwrapped).
+    out property <length> text-height: input.preferred-height;
+    changed text => { input.text = root.text; }
+    VerticalLayout {
+        input := TextInput {
+            text: root.text;
+            read-only: true;
+            single-line: false;
+            wrap: word-wrap;
+            font-family: root.font-family;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            color: root.color;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.text;
+            edited => { self.text = root.text; }
+            changed has-focus => {
+                Paging.typing = self.has-focus && root.in-page;
+                if (self.has-focus && root.in-page) {
+                    PanelFocus.y = self.absolute-position.y;
+                    PanelFocus.h = self.height;
+                    PanelFocus.serial += 1;
+                }
+            }
+        }
+    }
+    if input.has-focus: FocusRing {
+        x: -4px; y: -4px; width: root.width + 8px; height: root.height + 8px;
+        radius: 4px;
+    }
+}
+
+// An amber notice that can be selected (D24-E30): the icon and a selectable
+// text placed as ActionNotice places them (the icon 14 px at x 0, 2 px down;
+// the text from x 20 px), the text input as SelectableText's (one Tab stop,
+// its value kept through a middle-click). By default the amber notice; the
+// Connected line sets its own icon and look (D24-E32 (4)).
+export component SelectableNotice {
+    in property <string> text;
+    in property <string> icon: "M12 3 L22 20 H2 Z M12 9.5 V14 M12 16.8 V17.2";
+    in property <color> icon-color: Theme.amber;
+    in property <length> font-size: Theme.body-min;
+    in property <string> font-family: Theme.body;
+    in property <color> color: Theme.amber;
+    in property <int> font-weight: 400;
+    in property <bool> in-page: true;
+    // Its input's accessible label when not empty (a to-do's "To do: …").
+    in property <string> spoken;
+    min-height: max(16px, input.preferred-height);
+    preferred-height: max(16px, input.preferred-height);
+    min-width: 20px + input.min-width;
+    changed text => { input.text = root.text; }
+    Icon {
+        d: root.icon;
+        stroke: root.icon-color;
+        x: 0px;
+        width: 14px;
+        height: 14px;
+        y: 2px;
+    }
+    input := TextInput {
+        x: 20px;
+        y: 0px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.text;
+        read-only: true;
+        single-line: false;
+        wrap: word-wrap;
+        font-family: root.font-family;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        color: root.color;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.spoken != "" ? root.spoken : root.text;
+        edited => { self.text = root.text; }
+        changed has-focus => {
+            if (self.has-focus && root.in-page) {
+                PanelFocus.y = self.absolute-position.y;
+                PanelFocus.h = self.height;
+                PanelFocus.serial += 1;
+            }
+        }
+    }
+    if input.has-focus: FocusRing {
+        x: input.x - 4px; y: -4px; width: input.width + 8px; height: root.height + 8px;
+        radius: 4px;
+    }
+}
+
+// UI §5.2 "Type roles" [D24-E19]: the step kicker (§8.3 "Numerals"
+// [D24-E18]), spoken as its Arabic form; not a selectable block.
+export component StepKicker inherits Text {
+    in property <string> spoken;
+    font-family: Theme.body;
+    font-size: Theme.tag-min;
+    font-weight: 400;
+    letter-spacing: 2.16px;
+    color: Theme.caption;
+    wrap: word-wrap;
+    accessible-role: text;
+    accessible-label: root.spoken;
+}
+
+// UI §12.2 and §12.3 [D24-E38]: a Balance row's and a Send From item's title
+// line, "<REFUGE> · <epoch>", spoken as `spoken`; a row heading, not a
+// selectable block (§5.5).
+export component TitleLine inherits Text {
+    in property <string> spoken;
+    font-family: Theme.body;
+    font-size: Theme.body-size;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    color: Theme.text;
+    wrap: word-wrap;
+    accessible-role: text;
+    accessible-label: root.spoken;
+}
+
+// §5.2: the page title.
+export component PageTitle inherits Text {
+    font-family: Theme.display;
+    font-size: Theme.fs-title-page;
+    font-weight: 600;
+    letter-spacing: 1.36px;
+    color: Theme.text;
+    wrap: word-wrap;
+}
+
+// §5.2: the page intro, at most 680 px wide; CSS's line height ×1.55 is
+// Slint's factor 1.55 / 1.3 over Plex Sans's natural 1.3 em [D24-E33 (5)].
+export component PageIntro inherits Text {
+    font-family: Theme.body;
+    font-size: Theme.body-size;
+    font-weight: 400;
+    color: Theme.text-muted;
+    max-width: 680px;
+    line-height-factor: 1.55 / 1.3;
+    wrap: word-wrap;
+}
+
+// §5.2: a section or card title.
+export component SectionTitle inherits Text {
+    font-family: Theme.display;
+    font-size: Theme.fs-h-card;
+    font-weight: 600;
+    letter-spacing: 0.57px;
+    color: Theme.text;
+    wrap: word-wrap;
+}
+
+// §5.2: a row title (body role, weight 600).
+export component RowTitle inherits Text {
+    font-family: Theme.body;
+    font-size: Theme.body-size;
+    font-weight: 600;
+    color: Theme.text;
+    wrap: word-wrap;
+}
+
+// A step page's head (§5.2): the kicker, the page title and, when given,
+// the intro, 8 px apart, with 26 px under the last of them [D24-E33 (6)].
+export component StepHead inherits VerticalLayout {
+    in property <string> kicker;
+    in property <string> kicker-spoken;
+    in property <string> title;
+    in property <string> intro;
+    spacing: Theme.sp-8;
+    padding-bottom: Theme.register ? Theme.sp-12 : Theme.guided ? Theme.sp-32 : 26px;
+    StepKicker { text: root.kicker; spoken: root.kicker-spoken; }
+    PageTitle { text: root.title; }
+    // The intro in a row, a stretching filler after it: a layout's width
+    // limit is the least of its children's (Slint 1.18.1
+    // `box_layout_info_ortho`), so the intro's 680 px alone in the head's
+    // own layout would narrow the whole page. A row, not a rectangle: a
+    // rectangle has no height limit, so when a step's own layout found room
+    // it could not hand its parts (Slint 1.18.1 counts a step's `if` and
+    // `for` parts at their one-line width there) the rectangle took it as
+    // blank under the intro and pushed the step's last control past the
+    // step's end (74 px on Build my own's step 4 at 1440 px wide).
+    // The row's min-height is the intro's own preferred height, so a
+    // wrapped intro keeps its lines on a narrow window instead of being
+    // overdrawn by what follows.
+    if root.intro != "": HorizontalLayout {
+        min-height: intro-text.preferred-height;
+        intro-text := PageIntro { text: root.intro; }
+        Rectangle { horizontal-stretch: 1; }
+    }
+}
+
+// A choice pill (§8.3 "Step 1's cards", "Step 2's page" [D24-E22, D24-E23]):
+// one of N, spoken as a tab that is selectable and selected when chosen
+// (framework addendum §3); 44 px high, radius 9 px, 14 px weight 500 text.
+// Framed: a `panel` ground and a 1 px `control-edge` border at rest, so it
+// reads as a choice before it is picked; chosen: `frost` with `on-frost`
+// text. Disabled: half opacity, its reason as its description.
+export component Pill inherits Rectangle {
+    in property <string> label;
+    // Its accessible label when not empty (else the label).
+    in property <string> spoken;
+    in property <bool> chosen;
+    in property <bool> enabled: true;
+    in property <bool> framed: true;
+    // Spoken as its description while disabled.
+    in property <string> reason;
+    callback picked;
+    min-height: Theme.min-target;
+    max-height: Theme.min-target;
+    min-width: Theme.min-target;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 9px;
+    // M2: hover 120 ms ease-out. Still fallback: instant.
+    property <float> hovered: touch.has-hover && root.enabled ? 1 : 0;
+    animate hovered { duration: Motion.hover; easing: Motion.soft; enabled: Motion.enabled; }
+    // M13: the chosen ground eases over 120 ms, by a pointer press only (by a key:
+    // at once). `a.mix(b, f)` weighs `a` by f.
+    property <float> pick: root.chosen ? 1 : 0;
+    animate pick { duration: Motion.hover; easing: Motion.soft; enabled: Motion.enabled && Motion.pointer-input; }
+    background: Theme.frost.mix(Theme.button-hover.mix(root.framed ? Theme.panel : Theme.button-hover.transparentize(1), root.hovered), root.pick);
+    border-width: root.framed && !root.chosen ? 1px : 0px;
+    border-color: Theme.control-edge;
+    accessible-role: tab;
+    accessible-label: root.spoken != "" ? root.spoken : root.label;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-enabled: root.enabled;
+    accessible-description: root.enabled ? "" : root.reason;
+    accessible-action-default => { if (root.enabled) { root.picked(); } }
+    opacity: root.enabled ? 1 : 0.5;
+    forward-focus: focus;
+    focus := FocusScope {
+        // 12 px beyond the control: Slint scrolls the focused item's own
+        // geometry into view, so the ring (4 px outside) comes with it.
+        x: -12px; y: -12px; width: parent.width + 24px; height: parent.height + 24px;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                if (root.enabled) { root.picked(); }
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { Motion.pointer-input = true; } }
+        clicked => { focus.focus(); if (root.enabled) { root.picked(); } }
+        mouse-cursor: root.enabled ? pointer : not-allowed;
+    }
+    HorizontalLayout {
+        padding-left: Theme.sp-16;
+        padding-right: Theme.sp-16;
+        Text {
+            text: root.label;
+            vertical-alignment: center;
+            font-family: Theme.body;
+            font-size: Theme.body-min;
+            font-weight: 500;
+            color: root.chosen ? Theme.on-frost : Theme.text;
+            accessible-role: none;
+        }
+    }
+    if focus.has-focus: FocusRing {
+        x: -4px; y: -4px; width: root.width + 8px; height: root.height + 8px;
+        radius: 9px;
+        inner-ground: root.chosen;
+    }
+}
+
+// Pills that wrap onto further lines, left-aligned, 8 px apart along a line
+// and between lines [D24-E33 (14)] (Slint 1.18.1's FlexboxLayout wraps).
+// The FlexboxLayout sits in a plain rectangle that takes the width it is
+// given: a layout's width limit is the least of its children's, and the
+// pills' own would narrow the whole page (as PageIntro's 680 px would).
+export component PillRow inherits Rectangle {
+    min-height: pills.preferred-height;
+    pills := FlexboxLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: self.preferred-height;
+        spacing: Theme.sp-8;
+        alignment: start;
+        @children
+    }
+}
+
+// A group of pills (§8.3 step 1's detail switch): `panel` ground, 1 px
+// `line` border, radius 12 px, 4 px padding and between pills.
+export component PillGroup inherits Rectangle {
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: Theme.r-12;
+    HorizontalLayout {
+        padding: Theme.sp-4;
+        spacing: Theme.sp-4;
+        @children
+    }
+}
+
+// The guarded text field: one line, or several (`multi-line`).
+export component GuardedField inherits VerticalLayout {
+    in property <string> label;
+    // The input's face: Plex Mono for a value, Plex Sans for a name (§5.2).
+    in property <string> font-family: Theme.mono;
+    // The input's spoken label when not empty (else the label).
+    in property <string> spoken;
+    in property <bool> multi-line: false;
+    // The unit the field's value is in, drawn inside the frame at its right end (canvas Q18).
+    in property <string> suffix;
+    // A one-line field that holds a name (the length rule's Name class).
+    in property <bool> holds-name: false;
+    in property <bool> enabled: true;
+    // A field that takes public records (Restore's scan field and its steps
+    // 2 to 4 entry fields): it also refuses a seed backup in a SeedQR form (a
+    // piece of 48 or 96 digits or of 32 or 64 hex digits, a control character
+    // other than a tab or a line end) and, at Enter, a value of list words
+    // only.
+    in property <bool> public-record: false;
+    // False in a dialog: the page under it is not scrolled to its field.
+    in property <bool> in-page: true;
+    in-out property <string> text;
+    out property <string> message;
+    // After a seed refusal the field stays refused until Enter or focus
+    // loss: a keyboard-wedge scanner's remaining keys are dropped and the
+    // warning stays.
+    property <bool> latched: false;
+    // After a latched Enter, Enter on the empty field submits nothing until
+    // the next accepted edit (a scanner's CR+LF suffix is two Enters).
+    property <bool> enter-spent: false;
+    // The length rule's class: 0 a one-line value, 1 a name, 2 multi-line.
+    property <int> class: root.multi-line ? 2 : root.holds-name ? 1 : 0;
+    // After every edit, with the text the field then holds (empty after a
+    // refusal).
+    callback edited(string);
+    // Enter in a one-line field (a dialog presses its default button, M4f).
+    callback accepted();
+    // The field lost the keyboard focus.
+    callback left();
+    forward-focus: input;
+    spacing: Theme.sp-6;
+    Text {
+        text: root.label;
+        font-family: Theme.body;
+        font-size: Theme.body-min;
+        color: Theme.text-muted;
+        accessible-role: none;
+    }
+    frame := Rectangle {
+        min-height: Theme.min-target;
+        border-radius: Theme.r-10;
+        border-width: 1px;
+        border-color: Theme.control-edge;
+        background: Theme.panel-deep;
+        // The whole frame, at least 44 px high, is the field's target
+        // (UI §5.5): a one-line field's text sits at the frame's middle.
+        input := TextInput {
+            x: 12px;
+            y: root.multi-line ? 10px : 0px;
+            width: parent.width - 24px - (root.suffix != "" ? suffix-text.preferred-width + 8px : 0px);
+            height: root.multi-line ? parent.height - 20px : parent.height;
+            vertical-alignment: root.multi-line ? top : center;
+            text <=> root.text;
+            single-line: !root.multi-line;
+            wrap: root.multi-line ? word-wrap : no-wrap;
+            enabled: root.enabled;
+            accessible-enabled: root.enabled;
+            font-family: root.font-family;
+            font-size: Theme.body-min;
+            color: Theme.text;
+            accessible-label: root.spoken != "" ? root.spoken : root.label;
+            // Slint scrolls the page only until the text input is flush with
+            // its edge; the frame and its ring reach 14 px further on a
+            // multi-line field, under the status bar (whole-diff r1 I-1). The
+            // round page keeps the whole frame in view.
+            // No undo or redo (rw#305 r1 I-3): Slint 1.18.1 keeps a refused
+            // edit's undo item, and Ctrl+Z on it panics.
+            key-pressed(e) => {
+                if (e.modifiers.control && (e.text == "z" || e.text == "Z" || e.text == "y" || e.text == "Y")) {
+                    return accept;
+                }
+                return reject;
+            }
+            changed has-focus => {
+                if (!self.has-focus) { root.latched = false; root.enter-spent = false; root.left(); }
+                Paging.typing = self.has-focus && root.in-page;
+                if (self.has-focus && root.in-page) {
+                    PanelFocus.y = frame.absolute-position.y;
+                    PanelFocus.h = frame.height;
+                    PanelFocus.serial += 1;
+                }
+            }
+            accepted => {
+                if (root.latched) {
+                    // The scanner's Enter ends the refusal; nothing is submitted.
+                    root.latched = false;
+                    root.enter-spent = true;
+                    return;
+                }
+                if (root.enter-spent && self.text == "") { return; }
+                // The rules again on the whole value.
+                let r = root.public-record ? RoundBridge.guard-public(self.text, root.class, true) : RoundBridge.guard(self.text, root.class);
+                if (!r.accepted) {
+                    root.message = r.message;
+                    self.text = r.text;
+                    root.latched = r.latch && self.has-focus;
+                    root.edited(self.text);
+                    return;
+                }
+                root.accepted();
+            }
+            edited => {
+                // Rust decides what the field holds after this edit.
+                let r = root.public-record ? RoundBridge.guard-public(self.text, root.class, false) : RoundBridge.guard(self.text, root.class);
+                if (root.latched) {
+                    if (!r.accepted && r.latch) { root.message = r.message; }
+                    self.text = "";
+                    root.edited(self.text);
+                    return;
+                }
+                root.message = r.message;
+                if (!r.accepted) {
+                    self.text = r.text;
+                    // Only a focused field has a scanner typing into it.
+                    root.latched = r.latch && self.has-focus;
+                } else {
+                    root.enter-spent = false;
+                }
+                root.edited(self.text);
+            }
+        }
+        suffix-text := Text {
+            x: parent.width - self.preferred-width - 12px;
+            y: 0px;
+            height: parent.height;
+            text: root.suffix;
+            vertical-alignment: center;
+            font-family: Theme.body;
+            font-size: Theme.body-min;
+            color: Theme.text-muted;
+            accessible-role: none;
+        }
+        if input.has-focus: FocusRing {
+            x: -4px; y: -4px; width: frame.width + 8px; height: frame.height + 8px;
+            radius: 10px;
+        }
+    }
+    if root.message != "": field-refusal := SelectableNotice { text: root.message; in-page: root.in-page; }
+}
+
+// The line shown while an mr call runs; there is no Cancel (UI §4.1.1).
+export component MrWorking inherits HorizontalLayout {
+    alignment: start;
+    // M5: a small `ice` dot pulses beside the working text while mr runs; the text
+    // itself stays still (E8). The dot is a picture: no new words.
+    if RoundBridge.mr-running > 0: HorizontalLayout {
+        spacing: Theme.sp-8;
+        PulseDot { running: true; y: (parent.height - self.height) / 2; }
+        Text {
+            text: RoundBridge.working-text;
+            font-family: Theme.body;
+            font-size: Theme.body-size;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// H-2: the same dot and line as `MrWorking`, shown by a dialog while its own work runs
+// (Open's key derivation, Continue's rebuild); the caller decides when. No new words.
+export component BusyLine inherits HorizontalLayout {
+    alignment: start;
+    spacing: Theme.sp-8;
+    PulseDot { running: true; y: (parent.height - self.height) / 2; }
+    Text {
+        text: RoundBridge.working-text;
+        font-family: Theme.body;
+        font-size: Theme.body-size;
+        color: Theme.text;
+        wrap: word-wrap;
+    }
+}
+
+// Where the selectable text that took the focus is (walk1 I-1). Slint 1.18.1
+// scrolls a Flickable to a focused item only when the whole item fits in it
+// (i-slint-core `Flickable::choose_min_move` returns no move otherwise), and
+// then flush with the edge, so the ring 4 px outside the item is cut. A
+// round page keeps the text, and its ring, in view.
+export global PanelFocus {
+    in-out property <length> y;
+    in-out property <length> h;
+    in-out property <int> serial;
+}
+
+// A round screen's scrolling page: a focused selectable text that fits is
+// kept 8 px inside the page; a taller one has its top 8 px below the page's
+// top unless its top is already in view.
+export component RoundPage inherits Flickable {
+    public function page(k: PageKey) {
+        self.content-y = Paging.target(k, self.content-y, self.height, self.content-height);
+    }
+    flicked => { Paging.scrolled += 1; }
+    property <int> panel-focus: PanelFocus.serial;
+    changed panel-focus => {
+        let top = PanelFocus.y - self.absolute-position.y;
+        let lowest = min(0px, self.height - self.content-height);
+        if (PanelFocus.h + 16px <= self.height) {
+            if (top < 8px) {
+                self.content-y = min(0px, self.content-y - top + 8px);
+            } else if (top + PanelFocus.h > self.height - 8px) {
+                self.content-y = max(lowest, self.content-y - (top + PanelFocus.h - self.height + 8px));
+            }
+        } else if (top < 8px || top > self.height - 48px) {
+            self.content-y = max(lowest, min(0px, self.content-y - top + 8px));
+        }
+    }
+}
+
+// One panel line's band: the amber icon on a warning, beside an unseen copy
+// of the line that takes the line's height as the panel's text input wraps
+// it (a text input too, with the same font, size and width, so a long
+// unbroken token wraps the same way), so the icon sits at its line. The copy
+// is disabled and unnamed: no Tab stop, nothing for a screen reader.
+component PanelRow inherits HorizontalLayout {
+    in property <PanelLine> line;
+    spacing: Theme.sp-6;
+    alignment: start;
+    Rectangle {
+        width: 14px;
+        if root.line.warning: Icon {
+            d: "M12 3 L22 20 H2 Z M12 9.5 V14 M12 16.8 V17.2";
+            stroke: Theme.amber;
+            width: 14px;
+            height: 14px;
+            y: 2px;
+        }
+    }
+    TextInput {
+        text: root.line.text;
+        horizontal-stretch: 1;
+        read-only: true;
+        enabled: false;
+        single-line: false;
+        wrap: word-wrap;
+        font-family: Theme.mono;
+        font-size: Theme.body-min;
+        color: transparent;
+        accessible-role: none;
+    }
+}
+
+// The panel's lines: one selectable text (one Tab stop, walk1 I-1) over the
+// lines' bands, which carry the warning icons.
+export component PanelLines inherits Rectangle {
+    in property <[PanelLine]> lines;
+    in property <string> text;
+    min-height: input.preferred-height;
+    // The taller of the text and the bands. Left to the bands alone, the
+    // preferred height came out under the minimum when the bands wrapped
+    // shorter than the text, and a page that sums its parts' preferred
+    // heights stopped short of its end (walk1 N-8: Create step 4 Minted at
+    // 360 px wide could not scroll to "Continue").
+    preferred-height: max(input.preferred-height, bands.preferred-height);
+    bands := VerticalLayout {
+        alignment: start;
+        for l in root.lines: PanelRow { line: l; }
+    }
+    // Its value through a middle-click, as SelectableText (walk2 r1 C-1).
+    changed text => { input.text = root.text; }
+    input := TextInput {
+        x: 20px;
+        y: 0px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.text;
+        read-only: true;
+        single-line: false;
+        wrap: word-wrap;
+        font-family: Theme.mono;
+        font-size: Theme.body-min;
+        color: Theme.text;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.text;
+        edited => { self.text = root.text; }
+        changed has-focus => {
+            Paging.typing = self.has-focus;
+            if (self.has-focus) {
+                PanelFocus.y = self.absolute-position.y;
+                PanelFocus.h = self.height;
+                PanelFocus.serial += 1;
+            }
+        }
+    }
+    if input.has-focus: FocusRing {
+        x: input.x - 4px; y: -4px; width: input.width + 8px; height: root.height + 8px;
+        radius: 4px;
+    }
+}
+
+// A "Show details" disclosure (§4.1.1 [D24-E20], P-23): a button spoken as
+// one that can expand, reading its hide label while open; each use site
+// draws its content with `if <open>:` after it. Its state is the model's
+// (R-2: no call, no change).
+export component DetailsButton inherits HorizontalLayout {
+    in property <bool> open;
+    in property <string> show-label: "Show details";
+    in property <string> hide-label: "Hide details";
+    callback toggled;
+    alignment: start;
+    IceButton {
+        label: root.open ? root.hide-label : root.show-label;
+        expandable: true;
+        expanded: root.open;
+        enabled: !RoundBridge.covered;
+        clicked => { root.toggled(); }
+    }
+}
+
+// The panel "What mr printed" and, under it, its legend lines.
+export component MrPanel inherits VerticalLayout {
+    in property <PanelView> view;
+    spacing: Theme.sp-10;
+    Panel {
+        VerticalLayout {
+            padding: Theme.sp-16;
+            spacing: Theme.sp-6;
+            HorizontalLayout {
+                spacing: Theme.sp-12;
+                // A section title on every screen [D24-E33 (15)].
+                SectionTitle {
+                    text: root.view.title;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IceButton {
+                    label: root.view.copy-label;
+                    clicked => { RoundBridge.copy(root.view.copy-text); }
+                }
+            }
+            for t in root.view.top: panel-top := SelectableNotice { text: t; }
+            if root.view.lines.length > 0: panel-lines := PanelLines {
+                lines: root.view.lines;
+                text: root.view.copy-text;
+            }
+        }
+    }
+    for g in root.view.legend: Text {
+        text: g;
+        font-family: Theme.body;
+        font-size: Theme.body-min;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+}

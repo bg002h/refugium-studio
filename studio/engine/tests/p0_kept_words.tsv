@@ -1,0 +1,1543 @@
+crates/refugium-view/src/action/mod.rs	" or "	2	token
+crates/refugium-view/src/action/mod.rs	"({name})"	1	token
+crates/refugium-view/src/action/mod.rs	"After this, the {} cell"	1	record
+crates/refugium-view/src/action/mod.rs	"Refresh the wait"	1	compared
+crates/refugium-view/src/action/mod.rs	"{BACK_AFTER_SAVE}{}"	1	token
+crates/refugium-view/src/action/picture.rs	", {a}"	2	token
+crates/refugium-view/src/action/picture.rs	", {c}"	1	token
+crates/refugium-view/src/action/picture.rs	",\n{c}"	2	token
+crates/refugium-view/src/action/picture.rs	"After this, the {} cell"	1	record
+crates/refugium-view/src/action/picture.rs	"Deposits"	1	compared
+crates/refugium-view/src/action/picture.rs	"Empty; the arrival banner clears"	1	compared
+crates/refugium-view/src/action/picture.rs	"Open to your heirs now"	1	compared
+crates/refugium-view/src/action/picture.rs	"Opens in {}"	1	record
+crates/refugium-view/src/action/picture.rs	"Opens to your heirs"	3	compared
+crates/refugium-view/src/action/picture.rs	"Their new wait ends"	1	compared
+crates/refugium-view/src/action/picture.rs	"Wait nearly over"	1	compared
+crates/refugium-view/src/action/picture.rs	"Your heirs can spend them"	1	compared
+crates/refugium-view/src/action/picture.rs	"about {}"	1	token
+crates/refugium-view/src/action/picture.rs	"ended {}"	2	token
+crates/refugium-view/src/action/picture.rs	"{a} · {}"	1	token
+crates/refugium-view/src/action/picture.rs	"{} deposits"	1	token
+crates/refugium-view/src/action/picture.rs	"{} · {a}"	2	token
+crates/refugium-view/src/action/picture.rs	"{}, {a}"	1	token
+crates/refugium-view/src/balance/amount.rs	"sBTC"	1	token
+crates/refugium-view/src/balance/amount.rs	"tBTC"	1	token
+crates/refugium-view/src/balance/amount.rs	"{frac:0<8}"	1	token
+crates/refugium-view/src/balance/mod.rs	"{refuge}, {e}"	1	token
+crates/refugium-view/src/balance/plain.rs	" and "	1	token
+crates/refugium-view/src/balance/plain.rs	"after the year 9999"	1	compared
+crates/refugium-view/src/balance/plain.rs	"any time"	1	compared
+crates/refugium-view/src/balance/plain.rs	"block"	1	token
+crates/refugium-view/src/balance/plain.rs	"from about {a}"	1	compared
+crates/refugium-view/src/balance/plain.rs	"from about {a}-{b}"	1	record
+crates/refugium-view/src/balance/plain.rs	"from {rest}"	1	token
+crates/refugium-view/src/balance/plain.rs	"minutes"	1	token
+crates/refugium-view/src/balance/plain.rs	"s"	1	token
+crates/refugium-view/src/balance/plain.rs	"second"	1	token
+crates/refugium-view/src/balance/plain.rs	"{m}-of-{n}"	1	command
+crates/refugium-view/src/balance/plain.rs	"{who}: {when}"	1	token
+crates/refugium-view/src/balance/plain.rs	"{w} {k}"	1	token
+crates/refugium-view/src/balance/read.rs	"false"	1	token
+crates/refugium-view/src/balance/receive.rs	"member (0, 0) "	1	compared
+crates/refugium-view/src/balance/texts.rs	"Open your Refugium"	1	compared
+crates/refugium-view/src/balance/texts.rs	"Receive"	2	compared
+crates/refugium-view/src/balance/title.rs	"Owner"	1	compared
+crates/refugium-view/src/balance/title.rs	"\" (shape "	1	compared
+crates/refugium-view/src/balance/title.rs	"eight"	1	token
+crates/refugium-view/src/balance/title.rs	"five"	1	token
+crates/refugium-view/src/balance/title.rs	"four"	1	token
+crates/refugium-view/src/balance/title.rs	"heir"	1	token
+crates/refugium-view/src/balance/title.rs	"nine"	1	token
+crates/refugium-view/src/balance/title.rs	"one"	1	token
+crates/refugium-view/src/balance/title.rs	"seven"	1	token
+crates/refugium-view/src/balance/title.rs	"six"	1	token
+crates/refugium-view/src/balance/title.rs	"three"	1	token
+crates/refugium-view/src/balance/title.rs	"two"	1	token
+crates/refugium-view/src/balance/title.rs	"{b} {n}"	2	token
+crates/refugium-view/src/balance/title.rs	"{lead} and {one}"	1	token
+crates/refugium-view/src/balance/title.rs	"{lead}, {} and {last}"	1	list
+crates/refugium-view/src/balance/title.rs	"{m}-of-{keys}"	1	command
+crates/refugium-view/src/balance/title.rs	"{refuge}, {}"	1	token
+crates/refugium-view/src/balance/title.rs	"{} heirs{}"	1	token
+crates/refugium-view/src/balance/title.rs	"{}{TITLE_SEP}{}"	1	token
+crates/refugium-view/src/bin/mr-finalize-sitting.rs	"{e}"	1	token
+crates/refugium-view/src/create/a10.rs	"%Y-%m-%d"	1	token
+crates/refugium-view/src/create/a10.rs	"destroyed"	1	token
+crates/refugium-view/src/create/a10.rs	"kit-{n}"	1	token
+crates/refugium-view/src/create/a10.rs	"made and checked"	1	compared
+crates/refugium-view/src/create/a10.rs	"made"	1	token
+crates/refugium-view/src/create/a10.rs	"not made"	1	compared
+crates/refugium-view/src/create/a10.rs	"not read back"	1	compared
+crates/refugium-view/src/create/a10.rs	"stolen"	1	token
+crates/refugium-view/src/create/a10.rs	"{heir}'s kit"	1	record
+crates/refugium-view/src/create/a10.rs	"{title}: {}, and its wallet restore page."	1	list
+crates/refugium-view/src/create/a8.rs	"%Y-%m-%d"	1	token
+crates/refugium-view/src/create/a8.rs	"backed up"	1	list
+crates/refugium-view/src/create/a8.rs	"checked"	1	token
+crates/refugium-view/src/create/a8.rs	"kind"	1	token
+crates/refugium-view/src/create/a8.rs	"kit-{}"	1	token
+crates/refugium-view/src/create/a8.rs	"network"	1	token
+crates/refugium-view/src/create/a8.rs	"not made"	1	list
+crates/refugium-view/src/create/a8.rs	"page"	1	token
+crates/refugium-view/src/create/a8.rs	"root"	1	token
+crates/refugium-view/src/create/a8.rs	"sheet"	1	token
+crates/refugium-view/src/create/a8.rs	"steel"	1	token
+crates/refugium-view/src/create/a8.rs	"{id}/{}"	2	token
+crates/refugium-view/src/create/approve.rs	"%-d %B %Y"	1	record
+crates/refugium-view/src/create/approve.rs	"%Y-%m-%d"	2	token
+crates/refugium-view/src/create/approve.rs	"%d %B %Y"	1	record
+crates/refugium-view/src/create/approve.rs	"Block <height> does not fit <date>. Retype the height or the date, or press These values are right."	1	compared
+crates/refugium-view/src/create/backups.rs	"@{seat}={}"	1	token
+crates/refugium-view/src/create/backups.rs	"backups.json"	1	file
+crates/refugium-view/src/create/backups.rs	"both"	1	token
+crates/refugium-view/src/create/backups.rs	"cosigner"	1	token
+crates/refugium-view/src/create/backups.rs	"executor"	1	token
+crates/refugium-view/src/create/backups.rs	"holder-kits.json"	1	file
+crates/refugium-view/src/create/backups.rs	"kits.json"	1	file
+crates/refugium-view/src/create/backups.rs	"paper"	1	token
+crates/refugium-view/src/create/backups.rs	"pending"	1	token
+crates/refugium-view/src/create/backups.rs	"seed {l}"	1	token
+crates/refugium-view/src/create/backups.rs	"steel"	1	token
+crates/refugium-view/src/create/backups.rs	"verified"	1	token
+crates/refugium-view/src/create/backups.rs	"{:x}"	1	token
+crates/refugium-view/src/create/cards.rs	"2of3-heir"	1	token
+crates/refugium-view/src/create/cards.rs	"3of5-2heirs"	1	token
+crates/refugium-view/src/create/cards.rs	"<D>"	1	key
+crates/refugium-view/src/create/cards.rs	"<W>"	2	key
+crates/refugium-view/src/create/cards.rs	"owner-heir"	1	command
+crates/refugium-view/src/create/cards.rs	"{}{TAPROOT_SUFFIX}"	1	token
+crates/refugium-view/src/create/draft.rs	"advanced"	1	token
+crates/refugium-view/src/create/draft.rs	"blocks"	2	token
+crates/refugium-view/src/create/draft.rs	"build_my_own"	1	key
+crates/refugium-view/src/create/draft.rs	"classic"	1	token
+crates/refugium-view/src/create/draft.rs	"cosigner"	1	token
+crates/refugium-view/src/create/draft.rs	"creator"	1	token
+crates/refugium-view/src/create/draft.rs	"date"	1	token
+crates/refugium-view/src/create/draft.rs	"days"	1	token
+crates/refugium-view/src/create/draft.rs	"decaying"	1	token
+crates/refugium-view/src/create/draft.rs	"draws"	1	token
+crates/refugium-view/src/create/draft.rs	"emergency"	2	token
+crates/refugium-view/src/create/draft.rs	"everyday"	1	token
+crates/refugium-view/src/create/draft.rs	"existing"	1	token
+crates/refugium-view/src/create/draft.rs	"grown"	1	token
+crates/refugium-view/src/create/draft.rs	"guided"	1	token
+crates/refugium-view/src/create/draft.rs	"heir"	1	token
+crates/refugium-view/src/create/draft.rs	"keep"	2	token
+crates/refugium-view/src/create/draft.rs	"middle"	1	token
+crates/refugium-view/src/create/draft.rs	"multisig"	1	token
+crates/refugium-view/src/create/draft.rs	"none"	1	token
+crates/refugium-view/src/create/draft.rs	"open"	1	token
+crates/refugium-view/src/create/draft.rs	"owner-heir"	1	command
+crates/refugium-view/src/create/draft.rs	"primary_heir"	1	key
+crates/refugium-view/src/create/draft.rs	"sealed"	1	token
+crates/refugium-view/src/create/draft.rs	"secondary_heir"	1	key
+crates/refugium-view/src/create/draft.rs	"vault"	1	token
+crates/refugium-view/src/create/finish.rs	"`--seat-check "	1	token
+crates/refugium-view/src/create/finish.rs	"record_plates did not finish"	1	key
+crates/refugium-view/src/create/finish.rs	"{set}:{seat}=sc:{check}"	1	token
+crates/refugium-view/src/create/heir_date.rs	"%Y-%m-%d"	1	token
+crates/refugium-view/src/create/heir_date.rs	"blocks"	1	token
+crates/refugium-view/src/create/heir_date.rs	"{near} (UTC)"	1	token
+crates/refugium-view/src/create/k1.rs	"&amp;"	1	token
+crates/refugium-view/src/create/k1.rs	"&gt;"	1	token
+crates/refugium-view/src/create/k1.rs	"&lt;"	1	token
+crates/refugium-view/src/create/k1.rs	"&quot;"	1	token
+crates/refugium-view/src/create/k1.rs	"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>"	1	file
+crates/refugium-view/src/create/k1.rs	"</body></html>\n"	1	file
+crates/refugium-view/src/create/k1.rs	"</title></head><body>\n"	1	file
+crates/refugium-view/src/create/k1.rs	"<div class=\"code\">\n"	1	file
+crates/refugium-view/src/create/k1.rs	"<h1>{}</h1>\n"	1	file
+crates/refugium-view/src/create/k1.rs	"<h2>{}</h2>\n"	1	file
+crates/refugium-view/src/create/k1.rs	"<p>{}</p>\n"	1	file
+crates/refugium-view/src/create/k1.rs	"<p>{}</p>\n<p>Wallet: {}</p>\n<p>Set id: {}</p>\n"	1	file
+crates/refugium-view/src/create/k1.rs	"<pre>{}</pre>\n</div>\n"	1	file
+crates/refugium-view/src/create/k1.rs	"@{seat}"	1	token
+crates/refugium-view/src/create/k1.rs	"kit {token} ("	1	record
+crates/refugium-view/src/create/k1.rs	"wallet birth: {chain} unknown yet {name}"	1	record
+crates/refugium-view/src/create/k1.rs	"wallet birth: {chain} {h} {d} {name}"	1	record
+crates/refugium-view/src/create/k1.rs	"{t}'s kit"	1	record
+crates/refugium-view/src/create/k2.rs	"Receive turns on when one kit's wallet restore page is made and checked. Open Kits."	1	compared
+crates/refugium-view/src/create/k2.rs	"{} and {last}"	1	token
+crates/refugium-view/src/create/keys.rs	"@{seat}={body}"	1	token
+crates/refugium-view/src/create/keys.rs	"Upub"	1	list
+crates/refugium-view/src/create/keys.rs	"Vpub"	1	list
+crates/refugium-view/src/create/keys.rs	"Ypub"	1	list
+crates/refugium-view/src/create/keys.rs	"Zpub"	1	list
+crates/refugium-view/src/create/keys.rs	"upub"	1	token
+crates/refugium-view/src/create/keys.rs	"vpub"	1	token
+crates/refugium-view/src/create/keys.rs	"ypub"	1	token
+crates/refugium-view/src/create/keys.rs	"zpub"	1	token
+crates/refugium-view/src/create/kits.rs	"(kit {n})"	1	record
+crates/refugium-view/src/create/kits.rs	"(kits "	1	token
+crates/refugium-view/src/create/kits.rs	"<role>"	3	key
+crates/refugium-view/src/create/kits.rs	"<row title>"	4	key
+crates/refugium-view/src/create/kits.rs	"<the Executor row's title>"	1	key
+crates/refugium-view/src/create/kits.rs	"<token>"	1	key
+crates/refugium-view/src/create/kits.rs	"<total>"	1	key
+crates/refugium-view/src/create/kits.rs	"Co-signer"	1	token
+crates/refugium-view/src/create/kits.rs	"Heir"	1	compared
+crates/refugium-view/src/create/kits.rs	"co-signer"	1	command
+crates/refugium-view/src/create/kits.rs	"creator"	1	token
+crates/refugium-view/src/create/kits.rs	"heir"	1	token
+crates/refugium-view/src/create/kits.rs	"helper"	1	token
+crates/refugium-view/src/create/kits.rs	"key plate for"	1	list
+crates/refugium-view/src/create/kits.rs	"key plates for"	1	list
+crates/refugium-view/src/create/kits.rs	"kit {n}, "	1	record
+crates/refugium-view/src/create/kits.rs	"kit {n}: "	1	record
+crates/refugium-view/src/create/kits.rs	"seed plate"	1	list
+crates/refugium-view/src/create/kits.rs	"seed plates"	1	list
+crates/refugium-view/src/create/kits.rs	"{many} {}"	1	token
+crates/refugium-view/src/create/kits.rs	"{n} plates"	1	token
+crates/refugium-view/src/create/kits.rs	"{one} {}"	1	token
+crates/refugium-view/src/create/kits.rs	"{token} ({role})"	1	token
+crates/refugium-view/src/create/late.rs	"<C>"	1	key
+crates/refugium-view/src/create/late.rs	"<L>"	1	key
+crates/refugium-view/src/create/late.rs	"<N>"	2	key
+crates/refugium-view/src/create/late.rs	"<R>"	1	key
+crates/refugium-view/src/create/late.rs	"<first 8>"	1	key
+crates/refugium-view/src/create/late.rs	"<holder>"	1	key
+crates/refugium-view/src/create/late.rs	"<i>"	2	key
+crates/refugium-view/src/create/late.rs	"<j>"	2	key
+crates/refugium-view/src/create/late.rs	"<k>"	1	key
+crates/refugium-view/src/create/late.rs	"<kind>"	1	key
+crates/refugium-view/src/create/late.rs	"<kit title>"	3	key
+crates/refugium-view/src/create/late.rs	"<last 4>"	1	key
+crates/refugium-view/src/create/late.rs	"<m>"	1	key
+crates/refugium-view/src/create/late.rs	"<n>"	2	key
+crates/refugium-view/src/create/late.rs	"<the card's row title>"	1	key
+crates/refugium-view/src/create/late.rs	"<x>"	2	key
+crates/refugium-view/src/create/late.rs	"<y>"	1	key
+crates/refugium-view/src/create/late.rs	"@{s}="	1	token
+crates/refugium-view/src/create/late.rs	"R{n}"	1	token
+crates/refugium-view/src/create/late.rs	"before distributing the kits:"	1	list
+crates/refugium-view/src/create/late.rs	"card {} {}"	1	token
+crates/refugium-view/src/create/late.rs	"digest {}"	1	token
+crates/refugium-view/src/create/late.rs	"end"	1	token
+crates/refugium-view/src/create/late.rs	"hot {c}"	1	token
+crates/refugium-view/src/create/late.rs	"label"	1	token
+crates/refugium-view/src/create/late.rs	"md1"	1	token
+crates/refugium-view/src/create/late.rs	"mk1"	2	token
+crates/refugium-view/src/create/late.rs	"mr1"	1	token
+crates/refugium-view/src/create/late.rs	"payload {x} of {y}"	1	record
+crates/refugium-view/src/create/late.rs	"qpzry9x8gf2tvdw0s3jn54khce6mua7l"	1	token
+crates/refugium-view/src/create/late.rs	"record {s}"	1	token
+crates/refugium-view/src/create/late.rs	"record_plates did not finish"	1	key
+crates/refugium-view/src/create/late.rs	"records {}"	1	token
+crates/refugium-view/src/create/late.rs	"refugium-kit-payload 1"	1	command
+crates/refugium-view/src/create/late.rs	"refugium-kit-{id8}-{x}.txt"	1	file
+crates/refugium-view/src/create/late.rs	"root {n}"	1	token
+crates/refugium-view/src/create/late.rs	"seed {letter}"	1	token
+crates/refugium-view/src/create/late.rs	"set {}"	1	token
+crates/refugium-view/src/create/late.rs	"stop preparing the kits"	1	list
+crates/refugium-view/src/create/late.rs	"{l}\n"	1	token
+crates/refugium-view/src/create/late.rs	"{title}, {}"	1	token
+crates/refugium-view/src/create/menu/checks.rs	"day"	1	token
+crates/refugium-view/src/create/menu/checks.rs	"days"	1	token
+crates/refugium-view/src/create/menu/derive.rs	",s:pk({})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	",sln:older({v})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"@{i}"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"Signs: {}"	1	list
+crates/refugium-view/src/create/menu/derive.rs	"after({a})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"after({value})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"and_v(v:after({a}),older({w}))"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"and_v(v:pk(@0),older({value}))"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"and_v(v:pkh({}),{l})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"and_v(v:{key},{l})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"classic"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"creator"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"delta-blocks 52560"	1	command
+crates/refugium-view/src/create/menu/derive.rs	"delta-seconds 31536000"	1	command
+crates/refugium-view/src/create/menu/derive.rs	"executor:{helper}"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"multi({},{})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"name {}"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"none"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"older({value})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"older({w})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"open"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"or_d(pk(@0),"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"or_i({f},{t})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"or_i({owner},"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"pk({})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"preset {name}"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"sealed"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"slots {}"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"template {}"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"thresh({original},"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"thresh({value},"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"thresh({},pk({})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"wsh(sortedmulti({},{}))"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"wsh({t})"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"{name} path {}"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"{pk(@0),"	1	script
+crates/refugium-view/src/create/menu/derive.rs	"{tok}=helper"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"{tok}={mode}"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"{tok}={}:{}"	1	token
+crates/refugium-view/src/create/menu/derive.rs	"{{{owner},"	1	token
+crates/refugium-view/src/create/menu/mod.rs	"How each seed is made"	1	list
+crates/refugium-view/src/create/menu/mod.rs	"Open"	2	list
+crates/refugium-view/src/create/menu/mod.rs	"People and roles"	1	list
+crates/refugium-view/src/create/menu/mod.rs	"Refuges"	1	list
+crates/refugium-view/src/create/menu/mod.rs	"Seeds"	1	list
+crates/refugium-view/src/create/menu/mod.rs	"Sitting"	2	list
+crates/refugium-view/src/create/menu/mod.rs	"Start"	1	list
+crates/refugium-view/src/create/menu/mod.rs	"Up to 8 refuges in one Refugium."	1	list
+crates/refugium-view/src/create/menu/mod.rs	"What goes in each refuge?"	1	list
+crates/refugium-view/src/create/menu/mod.rs	"Who can spend, and when?"	1	list
+crates/refugium-view/src/create/menu/mod.rs	"Who is in this Refugium?"	1	list
+crates/refugium-view/src/create/menu/mod.rs	"You choose the people first, then each refuge and who can spend from it."	1	list
+crates/refugium-view/src/create/menu/mod.rs	"build-my-own"	1	command
+crates/refugium-view/src/create/menu/path.rs	"<today + 457 days>"	1	key
+crates/refugium-view/src/create/menu/path.rs	"any time"	1	compared
+crates/refugium-view/src/create/menu/path.rs	"block"	1	token
+crates/refugium-view/src/create/menu/path.rs	"blocks"	1	token
+crates/refugium-view/src/create/menu/path.rs	"day"	1	token
+crates/refugium-view/src/create/menu/path.rs	"days"	1	token
+crates/refugium-view/src/create/menu/path.rs	"from {nb}"	1	token
+crates/refugium-view/src/create/menu/path.rs	"{about} {NB_LOW_BLOCKS_HINT}"	1	token
+crates/refugium-view/src/create/menu/path.rs	"{label}: {who}, {when}"	1	record
+crates/refugium-view/src/create/menu/path.rs	"{one} alone"	1	token
+crates/refugium-view/src/create/menu/path.rs	"{v} {}"	1	token
+crates/refugium-view/src/create/menu/path.rs	"{y:04}-{m:02}-{d:02}"	1	token
+crates/refugium-view/src/create/menu/path.rs	"{} (UTC)"	1	token
+crates/refugium-view/src/create/menu/path.rs	"{} and {}"	1	token
+crates/refugium-view/src/create/menu/path.rs	"{} of {}"	1	token
+crates/refugium-view/src/create/menu/path.rs	"{} together"	1	token
+crates/refugium-view/src/create/menu/people.rs	"<earlier row title>"	1	key
+crates/refugium-view/src/create/menu/people.rs	"<later row title>"	1	key
+crates/refugium-view/src/create/menu/people.rs	"<row title>"	7	key
+crates/refugium-view/src/create/menu/plane.rs	"<name>"	2	key
+crates/refugium-view/src/create/menu/plane.rs	"{title} {n}"	1	token
+crates/refugium-view/src/create/menu/seedpage.rs	"@{i} {}"	1	token
+crates/refugium-view/src/create/menu/seedpage.rs	"Copy the command that adds the last word to seed-<L>.txt"	1	file
+crates/refugium-view/src/create/menu/seedpage.rs	"Copy the command that counts the words in seed-<L>.txt"	1	file
+crates/refugium-view/src/create/menu/seedpage.rs	"Copy the command that lists the words that can end seed-<L>.txt"	1	file
+crates/refugium-view/src/create/menu/seedpage.rs	"Copy the command that makes seed-<L>.txt"	1	file
+crates/refugium-view/src/create/menu/seedpage.rs	"Each refuge's script lists its keys in a fixed order: @0, @1, @2 and so on, one place for each seat. The Refugium plate records which seed fills each place (its seat map), so no one has to remember the order. Keep the Refugium plate: rebuilding a refuge needs the Refugium plate as well as the seeds."	1	list
+crates/refugium-view/src/create/menu/seedpage.rs	"Each seed has a letter, A to P. The letter is the block of 128 words in the English word list that the seed's first word falls in: B is the block from avoid to cable. You make each seed below so that its first word falls in its letter's block. The letter is engraved next to the seed's plate, so people can tell the plates apart."	1	list
+crates/refugium-view/src/create/menu/seedpage.rs	"If it prints nothing, or an error and no record, the file does not hold 24 words or its words are wrong: check them against your paper; to type them again, run `umask 077; cat > seed-<L>.txt`, type the 24 words, press Enter, then Ctrl-D."	1	file
+crates/refugium-view/src/create/menu/seedpage.rs	"If the terminal says `mnemonic` is not found, or the version is older, install it from mnemonic-toolkit (github.com/bg002h/mnemonic-toolkit, the Install section of its README; `--only mnemonic` installs this program alone), then check again. A command that says `mnemonic` is not found has not read your seed's file: your words are not wrong."	1	path
+crates/refugium-view/src/create/menu/seedpage.rs	"Run these commands in a terminal on this computer, in a folder kept for this Refugium's seeds. Each seed's words go into its own file, named by its letter (seed-B.txt for letter B), typed into the terminal, never on a command line."	1	file
+crates/refugium-view/src/create/menu/seedpage.rs	"Whether the order changes a refuge's addresses depends on the refuge:"	1	list
+crates/refugium-view/src/create/menu/seedpage.rs	"cat >> seed-<L>.txt"	1	file
+crates/refugium-view/src/create/menu/seedpage.rs	"mnemonic --version"	1	command
+crates/refugium-view/src/create/menu/seedpage.rs	"mnemonic final-word --from phrase=- < seed-<L>.txt"	1	command
+crates/refugium-view/src/create/menu/seedpage.rs	"umask 077; cat > seed-<L>.txt"	1	file
+crates/refugium-view/src/create/menu/seedpage.rs	"wc -w < seed-<L>.txt"	1	command
+crates/refugium-view/src/create/menu/seedpage.rs	"{i:07b} {}"	1	token
+crates/refugium-view/src/create/minted.rs	"<L>"	1	key
+crates/refugium-view/src/create/minted.rs	"<seat j's name>"	1	key
+crates/refugium-view/src/create/minted.rs	"<the row titles of the kits that hold <L>, joined by ', '>"	1	compared
+crates/refugium-view/src/create/minted.rs	"{} ({names})"	1	token
+crates/refugium-view/src/create/mod.rs	"  {l}"	1	token
+crates/refugium-view/src/create/mod.rs	"--hot-cold-seed"	1	command
+crates/refugium-view/src/create/mod.rs	"--lockup-no-window"	1	command
+crates/refugium-view/src/create/mod.rs	"--lockup-slot"	1	command
+crates/refugium-view/src/create/mod.rs	"--reorder-slot"	1	command
+crates/refugium-view/src/create/mod.rs	"--same-seed"	1	command
+crates/refugium-view/src/create/mod.rs	"<E>"	1	key
+crates/refugium-view/src/create/mod.rs	"<L>"	7	key
+crates/refugium-view/src/create/mod.rs	"<M>"	1	key
+crates/refugium-view/src/create/mod.rs	"<Role>"	4	key
+crates/refugium-view/src/create/mod.rs	"<W>"	1	key
+crates/refugium-view/src/create/mod.rs	"<h>"	1	key
+crates/refugium-view/src/create/mod.rs	"<n>"	2	key
+crates/refugium-view/src/create/mod.rs	"<path>"	2	key
+crates/refugium-view/src/create/mod.rs	"<row title>"	15	key
+crates/refugium-view/src/create/mod.rs	"<seat name>"	4	key
+crates/refugium-view/src/create/mod.rs	"<set id>"	2	key
+crates/refugium-view/src/create/mod.rs	"<step>"	1	key
+crates/refugium-view/src/create/mod.rs	"<that Executor row's title>"	2	key
+crates/refugium-view/src/create/mod.rs	"<that seat's name>"	1	key
+crates/refugium-view/src/create/mod.rs	"<the row titles of the kits that hold L, joined by ', '>"	2	key
+crates/refugium-view/src/create/mod.rs	"<the seat names, by the current preset's names, in seat order, joined \\n                         by ', '>"	1	key
+crates/refugium-view/src/create/mod.rs	"<those row titles>"	1	key
+crates/refugium-view/src/create/mod.rs	"Backup items in the kits:"	1	list
+crates/refugium-view/src/create/mod.rs	"Co-signer"	1	token
+crates/refugium-view/src/create/mod.rs	"Heir"	1	compared
+crates/refugium-view/src/create/mod.rs	"In mr's lines: {}"	1	list
+crates/refugium-view/src/create/mod.rs	"Plates to engrave:"	1	list
+crates/refugium-view/src/create/mod.rs	"Wallet recovery, seat @{}: `--seat-check {check}`"	1	record
+crates/refugium-view/src/create/mod.rs	"[ \"$(wc -w < seed-{letter}.txt)\" -eq 24 ] && mnemonic convert --from phrase=- --to fingerprint,xpub --path \"m/{p}'/{c}'/{seat}'\" --network {net} < seed-{letter}.txt | awk '/^fingerprint:/{{f=$2}} /^xpub:/{{x=$2}} END{{if(f==\"\"||x==\"\"){{exit 1}}; print \"[\" f \"/{p}h/{c}h/{seat}h]\" x}}'"	1	path
+crates/refugium-view/src/create/mod.rs	"block {}"	1	token
+crates/refugium-view/src/create/mod.rs	"classic"	1	token
+crates/refugium-view/src/create/mod.rs	"cosigner"	1	token
+crates/refugium-view/src/create/mod.rs	"creator"	2	token
+crates/refugium-view/src/create/mod.rs	"heir"	1	token
+crates/refugium-view/src/create/mod.rs	"helper"	1	token
+crates/refugium-view/src/create/mod.rs	"kit-notes-{set}-{}-{}.txt"	1	file
+crates/refugium-view/src/create/mod.rs	"kit-notes-{set}-{}.txt"	1	file
+crates/refugium-view/src/create/mod.rs	"mainnet"	1	chain
+crates/refugium-view/src/create/mod.rs	"none"	1	token
+crates/refugium-view/src/create/mod.rs	"owner-heir"	1	command
+crates/refugium-view/src/create/mod.rs	"path"	1	token
+crates/refugium-view/src/create/mod.rs	"paths"	1	token
+crates/refugium-view/src/create/mod.rs	"s"	1	token
+crates/refugium-view/src/create/mod.rs	"was"	1	token
+crates/refugium-view/src/create/mod.rs	"were"	1	token
+crates/refugium-view/src/create/mod.rs	"{joined}: {reason}"	1	token
+crates/refugium-view/src/create/mod.rs	"{l} ({t})"	1	token
+crates/refugium-view/src/create/mod.rs	"{l}\n"	1	token
+crates/refugium-view/src/create/mod.rs	"{n}: {d}"	1	token
+crates/refugium-view/src/create/mod.rs	"{summary}. {custody}"	1	token
+crates/refugium-view/src/create/mod.rs	"{t} is {}"	1	token
+crates/refugium-view/src/create/mod.rs	"{} and {last}"	1	token
+crates/refugium-view/src/create/mod.rs	"{} or {}"	1	token
+crates/refugium-view/src/create/mod.rs	"{}\n{line}"	1	token
+crates/refugium-view/src/create/overview.rs	"{n} people"	1	token
+crates/refugium-view/src/create/overview.rs	"{} . {keys}"	1	token
+crates/refugium-view/src/create/overview.rs	"{} keys"	1	token
+crates/refugium-view/src/create/phone.rs	" (BIP "	1	token
+crates/refugium-view/src/create/phone.rs	",hot"	1	token
+crates/refugium-view/src/create/phone.rs	".tmp"	1	token
+crates/refugium-view/src/create/phone.rs	"<os error>"	2	key
+crates/refugium-view/src/create/phone.rs	"<path>"	5	key
+crates/refugium-view/src/create/phone.rs	"<plan-id, plan-sha256 or network>"	1	key
+crates/refugium-view/src/create/phone.rs	"BIP {account}: {address}"	1	record
+crates/refugium-view/src/create/phone.rs	"BIP {a}"	1	token
+crates/refugium-view/src/create/phone.rs	"Read the closing result"	1	compared
+crates/refugium-view/src/create/phone.rs	"Write the closing file again"	1	compared
+crates/refugium-view/src/create/phone.rs	"fail"	1	token
+crates/refugium-view/src/create/phone.rs	"first receive address of account 0: "	1	compared
+crates/refugium-view/src/create/phone.rs	"m/44h/1h/0h"	1	path
+crates/refugium-view/src/create/phone.rs	"m/49h/1h/0h"	1	path
+crates/refugium-view/src/create/phone.rs	"m/84h/1h/0h"	1	path
+crates/refugium-view/src/create/phone.rs	"m/86h/1h/0h"	1	path
+crates/refugium-view/src/create/phone.rs	"network"	1	token
+crates/refugium-view/src/create/phone.rs	"pass"	1	token
+crates/refugium-view/src/create/phone.rs	"plan-id"	1	command
+crates/refugium-view/src/create/phone.rs	"plan-sha256"	1	command
+crates/refugium-view/src/create/phone.rs	"watch"	1	token
+crates/refugium-view/src/create/phone.rs	"{w} words"	1	token
+crates/refugium-view/src/create/phone.rs	"{x:02x}"	2	token
+crates/refugium-view/src/create/preset_set.rs	"@{seat}{}"	1	token
+crates/refugium-view/src/create/preset_set.rs	"Heir"	1	compared
+crates/refugium-view/src/create/preset_set.rs	"Owner"	1	compared
+crates/refugium-view/src/create/public_kit.rs	"# Refugium public kit v1\n"	1	compared
+crates/refugium-view/src/create/public_kit.rs	"--seat-check {value}"	1	command
+crates/refugium-view/src/create/public_kit.rs	"@{seat}="	1	token
+crates/refugium-view/src/create/public_kit.rs	"card digest: {}"	1	record
+crates/refugium-view/src/create/public_kit/saved.rs	"@{seat}={record}"	1	token
+crates/refugium-view/src/create/public_kit/saved.rs	"[{origin}]{xpub}"	1	token
+crates/refugium-view/src/create/public_kit/saved.rs	"card digest {digest}:"	1	record
+crates/refugium-view/src/create/public_kit/saved.rs	"card digest: {digest}"	1	record
+crates/refugium-view/src/create/public_kit/saved.rs	"seat @{s}"	1	compared
+crates/refugium-view/src/create/public_kit/saved.rs	"set id {set}"	1	record
+crates/refugium-view/src/create/public_kit/saved.rs	"{fp}/{}"	1	token
+crates/refugium-view/src/create/refusal.rs	" and @"	1	record
+crates/refugium-view/src/create/refusal.rs	" and seat @"	1	record
+crates/refugium-view/src/create/refusal.rs	": equal master fingerprints need one letter, not "	1	compared
+crates/refugium-view/src/create/refusal.rs	"<L1>"	1	key
+crates/refugium-view/src/create/refusal.rs	"<L2>"	1	key
+crates/refugium-view/src/create/refusal.rs	"<L>"	2	key
+crates/refugium-view/src/create/refusal.rs	"<n>"	1	key
+crates/refugium-view/src/create/refusal.rs	"<row title>"	1	key
+crates/refugium-view/src/create/refusal.rs	"<seat a>"	3	key
+crates/refugium-view/src/create/refusal.rs	"<seat b>"	3	key
+crates/refugium-view/src/create/refusal.rs	"<the seats of every clause that begins `seat @<i>: `, in mr's order, joined by \\n                 ', '>"	1	record
+crates/refugium-view/src/create/refusal.rs	"<token>"	1	key
+crates/refugium-view/src/create/refusal.rs	"{MINT_REFUSED} {text}"	1	token
+crates/refugium-view/src/create/run.rs	"after"	1	token
+crates/refugium-view/src/create/run.rs	"no"	1	token
+crates/refugium-view/src/create/run.rs	"refugium-handback"	1	command
+crates/refugium-view/src/create/run.rs	"refugium-shapes"	1	command
+crates/refugium-view/src/create/run.rs	"warning: Spending path {number} of {name}: its earliest spending block {deadline} is only {gap} {} the current block {}, less than about a day (144 blocks). The heir could spend almost as soon as the wallet exists. Pick a later block unless that is what you mean."	1	record
+crates/refugium-view/src/create/run.rs	"yes"	1	token
+crates/refugium-view/src/create/run.rs	"{prefix}-{}-{}.txt"	1	file
+crates/refugium-view/src/create/seats.rs	"Heir 1"	1	list
+crates/refugium-view/src/create/seats.rs	"Heir 2"	1	list
+crates/refugium-view/src/create/seats.rs	"Heir"	2	list
+crates/refugium-view/src/create/seats.rs	"Key 1 of 3"	1	list
+crates/refugium-view/src/create/seats.rs	"Key 1 of 5"	1	list
+crates/refugium-view/src/create/seats.rs	"Key 2 of 3"	1	list
+crates/refugium-view/src/create/seats.rs	"Key 2 of 5"	1	list
+crates/refugium-view/src/create/seats.rs	"Key 3 of 3"	1	list
+crates/refugium-view/src/create/seats.rs	"Key 3 of 5"	1	list
+crates/refugium-view/src/create/seats.rs	"Key 4 of 5"	1	list
+crates/refugium-view/src/create/seats.rs	"Key 5 of 5"	1	list
+crates/refugium-view/src/create/seats.rs	"Owner"	1	list
+crates/refugium-view/src/create/seats.rs	"typed @{seat} at "	1	record
+crates/refugium-view/src/create/sitting.rs	" --closing-in {} --closing-out {}"	1	command
+crates/refugium-view/src/create/sitting.rs	"--closing-in"	1	command
+crates/refugium-view/src/create/sitting.rs	"--closing-out"	1	command
+crates/refugium-view/src/create/sitting.rs	"--hand-back"	2	command
+crates/refugium-view/src/create/sitting.rs	"--hot"	1	command
+crates/refugium-view/src/create/sitting.rs	"--key"	1	command
+crates/refugium-view/src/create/sitting.rs	"--plan"	2	command
+crates/refugium-view/src/create/sitting.rs	"--root"	1	command
+crates/refugium-view/src/create/sitting.rs	"-emergency"	1	command
+crates/refugium-view/src/create/sitting.rs	".refugium-write-probe-{}"	1	token
+crates/refugium-view/src/create/sitting.rs	"<L>"	1	key
+crates/refugium-view/src/create/sitting.rs	"<TITLE>"	7	key
+crates/refugium-view/src/create/sitting.rs	"<folder>"	2	key
+crates/refugium-view/src/create/sitting.rs	"<holder>"	3	key
+crates/refugium-view/src/create/sitting.rs	"<letter or role>"	2	key
+crates/refugium-view/src/create/sitting.rs	"<n>"	1	key
+crates/refugium-view/src/create/sitting.rs	"<os error>"	5	key
+crates/refugium-view/src/create/sitting.rs	"<path>"	4	key
+crates/refugium-view/src/create/sitting.rs	"<plan-id, plan-sha256 or network>"	1	key
+crates/refugium-view/src/create/sitting.rs	"<reason>"	1	key
+crates/refugium-view/src/create/sitting.rs	"<seed title>"	2	key
+crates/refugium-view/src/create/sitting.rs	"<state>"	1	key
+crates/refugium-view/src/create/sitting.rs	"<the keys it covers>"	1	key
+crates/refugium-view/src/create/sitting.rs	"<what differs>"	2	key
+crates/refugium-view/src/create/sitting.rs	"@{j}={value}"	1	token
+crates/refugium-view/src/create/sitting.rs	"Export the plan and start the sitting"	1	compared
+crates/refugium-view/src/create/sitting.rs	"Root 1"	1	list
+crates/refugium-view/src/create/sitting.rs	"SEED {}"	1	token
+crates/refugium-view/src/create/sitting.rs	"code"	2	token
+crates/refugium-view/src/create/sitting.rs	"cosigner"	1	token
+crates/refugium-view/src/create/sitting.rs	"creator"	3	token
+crates/refugium-view/src/create/sitting.rs	"creator-check.json"	1	file
+crates/refugium-view/src/create/sitting.rs	"exported_to"	1	key
+crates/refugium-view/src/create/sitting.rs	"folder"	1	token
+crates/refugium-view/src/create/sitting.rs	"h"	1	token
+crates/refugium-view/src/create/sitting.rs	"handback"	1	token
+crates/refugium-view/src/create/sitting.rs	"heir"	1	token
+crates/refugium-view/src/create/sitting.rs	"hot"	1	token
+crates/refugium-view/src/create/sitting.rs	"key {l}"	1	token
+crates/refugium-view/src/create/sitting.rs	"key {}"	2	token
+crates/refugium-view/src/create/sitting.rs	"letter"	1	token
+crates/refugium-view/src/create/sitting.rs	"linux"	1	token
+crates/refugium-view/src/create/sitting.rs	"m/{}"	1	path
+crates/refugium-view/src/create/sitting.rs	"mr-sitting sit --plan {} --hand-back {}"	1	command
+crates/refugium-view/src/create/sitting.rs	"mr-sitting verify --plan {} --hand-back {} {}"	2	command
+crates/refugium-view/src/create/sitting.rs	"mr-sitting"	1	command
+crates/refugium-view/src/create/sitting.rs	"network"	1	token
+crates/refugium-view/src/create/sitting.rs	"no"	2	token
+crates/refugium-view/src/create/sitting.rs	"plan"	1	token
+crates/refugium-view/src/create/sitting.rs	"plan-id"	1	command
+crates/refugium-view/src/create/sitting.rs	"plan-sha256"	1	command
+crates/refugium-view/src/create/sitting.rs	"refugium-closing-in-{exchange_id}.txt"	1	file
+crates/refugium-view/src/create/sitting.rs	"refugium-closing-out-{exchange_id}.txt"	1	file
+crates/refugium-view/src/create/sitting.rs	"refugium-handback-{exchange_id}.txt"	1	file
+crates/refugium-view/src/create/sitting.rs	"role"	2	token
+crates/refugium-view/src/create/sitting.rs	"root 1"	2	compared
+crates/refugium-view/src/create/sitting.rs	"seat @{seat} has an invalid extended public key"	1	record
+crates/refugium-view/src/create/sitting.rs	"seats @{first} and @{seat} have the same signing public key"	1	record
+crates/refugium-view/src/create/sitting.rs	"sit"	1	token
+crates/refugium-view/src/create/sitting.rs	"verify"	1	token
+crates/refugium-view/src/create/sitting.rs	"word"	2	token
+crates/refugium-view/src/create/sitting.rs	"yes"	2	token
+crates/refugium-view/src/create/sitting.rs	"{:x}"	2	token
+crates/refugium-view/src/create/sitting.rs	"{b:02x}"	3	token
+crates/refugium-view/src/create/sitting.rs	"{token}-emergency"	1	command
+crates/refugium-view/src/create/sitting/offline.rs	" {letter}"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"%Y-%m-%d %H:%M UTC"	1	record
+crates/refugium-view/src/create/sitting/offline.rs	"Heir"	1	compared
+crates/refugium-view/src/create/sitting/offline.rs	"If they differ, do not press it: copy the result from the offline computer again. If that screen is closed, compare with the result check you wrote down. If you wrote none down and you made a creator recovery sheet, run mr-sitting restore-sheet --network {network} --photo <photo of the printed sheet> on the offline computer: it shows the result check recorded on the sheet. That photo is a copy of every seed on the sheet: delete it afterwards from the phone or camera that took it, from that phone's recently deleted album and cloud photo backup, from the drive and from any computer that copied it. With no sheet, run the sitting again from the same approval, then destroy every plate and paper of the seeds made in the first sitting. A plate or paper made there for a seed you brought is still a backup of that seed: keep it unless you still hold that seed's own backup. Destroy that sitting's recovery sheet if one was made, and delete every photo of it."	1	command
+crates/refugium-view/src/create/sitting/offline.rs	"Owner"	1	compared
+crates/refugium-view/src/create/sitting/offline.rs	"The offline sitting approval is incomplete or differs from the wallet configuration."	1	compared
+crates/refugium-view/src/create/sitting/offline.rs	"block {n}"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"closing"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"holder"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"holder-kits.json"	1	file
+crates/refugium-view/src/create/sitting/offline.rs	"holders"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"inventory"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"kit"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"kit-notes-{}.txt"	1	file
+crates/refugium-view/src/create/sitting/offline.rs	"kits.json"	1	file
+crates/refugium-view/src/create/sitting/offline.rs	"known"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"label"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"main"	1	chain
+crates/refugium-view/src/create/sitting/offline.rs	"make"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"md1"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"mk1"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"mr1"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"node"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"on"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"parent"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"plate"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"preset"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"printed-not-read-back"	1	command
+crates/refugium-view/src/create/sitting/offline.rs	"ready"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"refugium-approval-{}.json"	1	file
+crates/refugium-view/src/create/sitting/offline.rs	"refugium-offline-result-"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"refugium-offline-result-1"	2	command
+crates/refugium-view/src/create/sitting/offline.rs	"refugium-offline-result-2"	1	command
+crates/refugium-view/src/create/sitting/offline.rs	"refugium-offline-sitting-2"	1	command
+crates/refugium-view/src/create/sitting/offline.rs	"refugium-result-{approval}.sha256"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"refugium-result-{}.json"	1	file
+crates/refugium-view/src/create/sitting/offline.rs	"refugium-sitting-receipt-"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"refugium-sitting-receipt-1"	1	command
+crates/refugium-view/src/create/sitting/offline.rs	"regtest"	1	chain
+crates/refugium-view/src/create/sitting/offline.rs	"seed"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"signet"	1	chain
+crates/refugium-view/src/create/sitting/offline.rs	"skipped-test-network"	1	command
+crates/refugium-view/src/create/sitting/offline.rs	"template"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"testnet"	2	chain
+crates/refugium-view/src/create/sitting/offline.rs	"typed"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"verified"	1	token
+crates/refugium-view/src/create/sitting/offline.rs	"words"	2	token
+crates/refugium-view/src/create/sitting/offline.rs	"words_qr"	2	key
+crates/refugium-view/src/create/sitting/offline.rs	"{:x}"	3	token
+crates/refugium-view/src/create/sitting/offline.rs	"{} and {}"	1	token
+crates/refugium-view/src/create/summary.rs	"<k> kits"	1	record
+crates/refugium-view/src/create/summary.rs	"{k} kits"	1	token
+crates/refugium-view/src/create/texts.rs	" (taproot)"	1	token
+crates/refugium-view/src/create/texts.rs	"2-of-3 and heir"	1	list
+crates/refugium-view/src/create/texts.rs	"3-of-5 and two heirs"	1	list
+crates/refugium-view/src/create/texts.rs	"<n>"	2	key
+crates/refugium-view/src/create/texts.rs	"A key record looks like `[9a6a2580/270028h/1h/0h]tpubDCCa6we…`: the seed's master fingerprint, the path (`h` or `'` marks each hardened step), then the extended public key (tpub on signet). Export it from the hardware wallet that holds the seat's seed, at the seat's path. Refugium Wallet cannot talk to a hardware wallet in this version."	1	path
+crates/refugium-view/src/create/texts.rs	"Any 2 of 3 keys: any time"	1	list
+crates/refugium-view/src/create/texts.rs	"Any 3 of 5 keys: any time"	1	list
+crates/refugium-view/src/create/texts.rs	"Any two of three keys spend. An heir steps in if the keys are lost."	1	list
+crates/refugium-view/src/create/texts.rs	"Approve, then run the sitting from the approval file (refugium-approval-<id>.json; on a USB drive for an offline computer). Every holder whose seed is drawn or brought types it there, with no one else looking."	1	file
+crates/refugium-view/src/create/texts.rs	"Check and mint"	1	list
+crates/refugium-view/src/create/texts.rs	"Check, then mint the Refugium"	1	list
+crates/refugium-view/src/create/texts.rs	"Close"	1	compared
+crates/refugium-view/src/create/texts.rs	"Closing sitting"	1	list
+crates/refugium-view/src/create/texts.rs	"Done"	1	compared
+crates/refugium-view/src/create/texts.rs	"EXECUTOR_KIT_PLATES"	1	token
+crates/refugium-view/src/create/texts.rs	"EXECUTOR_KIT_SEAT_CHECKS"	1	token
+crates/refugium-view/src/create/texts.rs	"Each holder exports a key record from the hardware wallet that holds their seed, at the path shown for their seat, and gives it to you. A key record holds no secret and cannot spend: Refugium Wallet builds the wallet from it."	1	list
+crates/refugium-view/src/create/texts.rs	"Each person gets a kit. These are the plates to engrave for each kit, and its notes. Refugium Wallet does not engrave in this version."	1	list
+crates/refugium-view/src/create/texts.rs	"Each seat of this refuge is filled by a seed phrase. Each holder makes their seed phrase on their own hardware wallet, outside Refugium Wallet. Add the people who keep the seeds, then choose which seed fills each seat. Names stay on this computer and never go on a plate."	1	list
+crates/refugium-view/src/create/texts.rs	"Engrave"	1	list
+crates/refugium-view/src/create/texts.rs	"FP"	1	token
+crates/refugium-view/src/create/texts.rs	"First address"	1	list
+crates/refugium-view/src/create/texts.rs	"Five key holders, and two heirs with different waits."	1	list
+crates/refugium-view/src/create/texts.rs	"HEIGHT"	1	token
+crates/refugium-view/src/create/texts.rs	"Heir 1 alone: <W> after each deposit"	1	list
+crates/refugium-view/src/create/texts.rs	"Heir 1's wait is 65,535 blocks (`older(65535)`): \"<W>\" as Refugium Wallet writes it, rounded down, and \"about 410 days\" as mr writes it; at 9 minutes per block it is 409.6 days."	1	script
+crates/refugium-view/src/create/texts.rs	"Heir 2 alone: from <D>"	1	list
+crates/refugium-view/src/create/texts.rs	"Held by"	2	list
+crates/refugium-view/src/create/texts.rs	"How each seed is made"	1	list
+crates/refugium-view/src/create/texts.rs	"KEY_1"	1	token
+crates/refugium-view/src/create/texts.rs	"KEY_2"	1	token
+crates/refugium-view/src/create/texts.rs	"Key record"	1	list
+crates/refugium-view/src/create/texts.rs	"LANGUAGE"	1	token
+crates/refugium-view/src/create/texts.rs	"LEAD"	1	token
+crates/refugium-view/src/create/texts.rs	"MK1"	1	token
+crates/refugium-view/src/create/texts.rs	"MR1"	1	token
+crates/refugium-view/src/create/texts.rs	"MR1_CARD"	1	token
+crates/refugium-view/src/create/texts.rs	"MS1"	1	token
+crates/refugium-view/src/create/texts.rs	"Mint reads the current block from your node, then makes the Refugium (mr1) and every kit's notes on this computer from what you entered at steps 1 to 3. Nothing is engraved, and nothing is sent to anyone."	1	list
+crates/refugium-view/src/create/texts.rs	"NEW_CARD"	1	token
+crates/refugium-view/src/create/texts.rs	"One seed for you, one for your heir. Simple, and a good first Refugium."	1	list
+crates/refugium-view/src/create/texts.rs	"Open your Refugium"	1	compared
+crates/refugium-view/src/create/texts.rs	"Owner and heir"	1	list
+crates/refugium-view/src/create/texts.rs	"PATH"	1	token
+crates/refugium-view/src/create/texts.rs	"People and roles"	1	list
+crates/refugium-view/src/create/texts.rs	"Pick a ready-made refuge, or build your own. One Refugium can hold several, mixed: each refuge has its own addresses and its own rules for who can spend. Up to 8 refuges in one Refugium."	1	list
+crates/refugium-view/src/create/texts.rs	"Plate plan"	1	list
+crates/refugium-view/src/create/texts.rs	"Public keys received from the sitting."	1	compared
+crates/refugium-view/src/create/texts.rs	"Register signers"	1	list
+crates/refugium-view/src/create/texts.rs	"Run this command in a terminal on this computer (x-terminal-emulator was not found):"	1	compared
+crates/refugium-view/src/create/texts.rs	"SEALED"	1	token
+crates/refugium-view/src/create/texts.rs	"SEEDS"	1	token
+crates/refugium-view/src/create/texts.rs	"SEEDS_YOU_HOLD"	1	token
+crates/refugium-view/src/create/texts.rs	"Save the registration file…"	1	compared
+crates/refugium-view/src/create/texts.rs	"Seat"	2	list
+crates/refugium-view/src/create/texts.rs	"Seed"	2	list
+crates/refugium-view/src/create/texts.rs	"Seeds and keys"	1	list
+crates/refugium-view/src/create/texts.rs	"Spends"	1	list
+crates/refugium-view/src/create/texts.rs	"Start"	1	list
+crates/refugium-view/src/create/texts.rs	"THEIR_KIT_MK1_PLATES"	1	token
+crates/refugium-view/src/create/texts.rs	"THEIR_KIT_PLATES"	1	token
+crates/refugium-view/src/create/texts.rs	"THEIR_KIT_SEAT_CHECKS"	1	token
+crates/refugium-view/src/create/texts.rs	"THEIR_KIT_SEAT_LINES"	1	token
+crates/refugium-view/src/create/texts.rs	"THEIR_OWN_SEED"	1	token
+crates/refugium-view/src/create/texts.rs	"THEIR_SEED"	1	token
+crates/refugium-view/src/create/texts.rs	"THEIR_SEEDS"	1	token
+crates/refugium-view/src/create/texts.rs	"TIME"	1	token
+crates/refugium-view/src/create/texts.rs	"The phone wallet's seed is a BIP-85 child of <parent title> (seed <L>), at m/83696968'/39'/0'/<len>'/<index>', the index found in the sitting. More phone wallets can be added later, each on a new card, in another sitting with <parent title>."	1	path
+crates/refugium-view/src/create/texts.rs	"The sitting opened in a terminal. When it delivers the wallet, return here: Refugium Wallet reads it by itself."	1	compared
+crates/refugium-view/src/create/texts.rs	"Type exactly: <holder> checked plate <TITLE> at their kit and it matched"	1	record
+crates/refugium-view/src/create/texts.rs	"What each kit gets"	1	list
+crates/refugium-view/src/create/texts.rs	"Who can spend, and when?"	1	list
+crates/refugium-view/src/create/texts.rs	"Who holds each seat?"	1	list
+crates/refugium-view/src/create/texts.rs	"XPUB"	1	token
+crates/refugium-view/src/create/texts.rs	"You: any time"	1	list
+crates/refugium-view/src/create/texts.rs	"Your heir: from <D>"	2	list
+crates/refugium-view/src/create/texts.rs	"closing checklist:"	1	compared
+crates/refugium-view/src/create/texts.rs	"kit-notes-<set id>.txt"	1	file
+crates/refugium-view/src/create/texts.rs	"mr-sitting runs on Linux only: on the mr-sitting-stick or a Linux computer. Copy the approval file there, run this command in its folder, and bring the result file it writes (refugium-result-<id>.json) back here:"	1	command
+crates/refugium-view/src/create/texts.rs	"mr-sitting was not found on this computer. Copy the approval file to the mr-sitting-stick, or to a Linux computer that has mr-sitting, run this command in its folder, and bring the result file it writes (refugium-result-<id>.json) back here:"	1	command
+crates/refugium-view/src/create/texts.rs	"mr: create needs a key for every seat:"	1	compared
+crates/refugium-view/src/create/walk.rs	"BIP {a}"	1	token
+crates/refugium-view/src/create/walk.rs	"Back"	6	list
+crates/refugium-view/src/create/walk.rs	"Connect your node"	1	list
+crates/refugium-view/src/create/walk.rs	"Connect"	1	list
+crates/refugium-view/src/create/walk.rs	"Done"	2	list
+crates/refugium-view/src/create/walk.rs	"It does not match"	1	list
+crates/refugium-view/src/create/walk.rs	"It matches"	1	list
+crates/refugium-view/src/create/walk.rs	"Later"	1	list
+crates/refugium-view/src/create/walk.rs	"Load and register"	1	record
+crates/refugium-view/src/create/walk.rs	"Load and register"	3	list
+crates/refugium-view/src/create/walk.rs	"My device now holds my seed"	1	list
+crates/refugium-view/src/create/walk.rs	"No, it is different"	1	list
+crates/refugium-view/src/create/walk.rs	"Open Receive"	1	list
+crates/refugium-view/src/create/walk.rs	"Open Send"	1	list
+crates/refugium-view/src/create/walk.rs	"Register"	2	list
+crates/refugium-view/src/create/walk.rs	"Save the registration file…"	1	list
+crates/refugium-view/src/create/walk.rs	"Seed {l} grows from root {n}, and root {n}'s plate is never loaded on a device. On the offline computer, run: mr-sitting child --network {net} --letters {l}. Type root {n}'s plate when it asks, and root {n}'s passphrase if it has one, and type the words it prints for seed {l} into the device, with seed {l}'s passphrase if it has one."	1	command
+crates/refugium-view/src/create/walk.rs	"Show it as a QR code"	1	list
+crates/refugium-view/src/create/walk.rs	"Skip"	2	compared
+crates/refugium-view/src/create/walk.rs	"Skip"	9	list
+crates/refugium-view/src/create/walk.rs	"The device refused it"	1	list
+crates/refugium-view/src/create/walk.rs	"This device no longer holds seed {l}"	1	record
+crates/refugium-view/src/create/walk.rs	"Yes, it matches"	1	list
+crates/refugium-view/src/create/walk.rs	"devices"	1	token
+crates/refugium-view/src/create/walk.rs	"done"	1	token
+crates/refugium-view/src/create/walk.rs	"finish"	1	token
+crates/refugium-view/src/create/walk.rs	"matched {label}"	1	token
+crates/refugium-view/src/create/walk.rs	"mr-sitting child --network {} --letters {l}"	1	command
+crates/refugium-view/src/create/walk.rs	"node"	3	token
+crates/refugium-view/src/create/walk.rs	"none"	2	token
+crates/refugium-view/src/create/walk.rs	"open"	4	token
+crates/refugium-view/src/create/walk.rs	"phone"	1	token
+crates/refugium-view/src/create/walk.rs	"skipped"	2	token
+crates/refugium-view/src/create/walk.rs	"test"	1	chain
+crates/refugium-view/src/create/walk.rs	"{} and {last}"	1	token
+crates/refugium-view/src/create/walk_address.rs	"<H>"	1	key
+crates/refugium-view/src/create/walk_address.rs	"<date>"	1	key
+crates/refugium-view/src/create/walk_registration.rs	"{id}-r{k}e{e}s0"	1	command
+crates/refugium-view/src/create/walk_registration.rs	"{name}.json"	1	file
+crates/refugium-view/src/create/walk_registration.rs	"{}.json"	1	file
+crates/refugium-view/src/create/walk_ui.rs	"Done"	1	list
+crates/refugium-view/src/create/walk_ui.rs	"Skip"	1	list
+crates/refugium-view/src/create/walk_ui.rs	"This one"	1	compared
+crates/refugium-view/src/create/walk_ui.rs	"{n}\n\n{text}"	1	token
+crates/refugium-view/src/create/warnings.rs	"warning: the tip's time is "	1	list
+crates/refugium-view/src/create/warnings.rs	"warning: this release's anchor is "	1	list
+crates/refugium-view/src/create/warnings.rs	"warning: tip height "	1	list
+crates/refugium-view/src/dashboard/format.rs	"Apr"	1	list
+crates/refugium-view/src/dashboard/format.rs	"Aug"	1	list
+crates/refugium-view/src/dashboard/format.rs	"Dec"	1	list
+crates/refugium-view/src/dashboard/format.rs	"Feb"	1	list
+crates/refugium-view/src/dashboard/format.rs	"I"	1	token
+crates/refugium-view/src/dashboard/format.rs	"II"	1	token
+crates/refugium-view/src/dashboard/format.rs	"III"	1	token
+crates/refugium-view/src/dashboard/format.rs	"IV"	1	token
+crates/refugium-view/src/dashboard/format.rs	"IX"	1	token
+crates/refugium-view/src/dashboard/format.rs	"Jan"	1	list
+crates/refugium-view/src/dashboard/format.rs	"Jul"	1	list
+crates/refugium-view/src/dashboard/format.rs	"Jun"	1	list
+crates/refugium-view/src/dashboard/format.rs	"Mar"	1	list
+crates/refugium-view/src/dashboard/format.rs	"May"	1	list
+crates/refugium-view/src/dashboard/format.rs	"Nov"	1	list
+crates/refugium-view/src/dashboard/format.rs	"Oct"	1	list
+crates/refugium-view/src/dashboard/format.rs	"Sep"	1	list
+crates/refugium-view/src/dashboard/format.rs	"V"	1	token
+crates/refugium-view/src/dashboard/format.rs	"VI"	1	token
+crates/refugium-view/src/dashboard/format.rs	"VII"	1	token
+crates/refugium-view/src/dashboard/format.rs	"VIII"	1	token
+crates/refugium-view/src/dashboard/format.rs	"X"	1	token
+crates/refugium-view/src/dashboard/format.rs	"XX"	1	token
+crates/refugium-view/src/dashboard/format.rs	"XXX"	1	token
+crates/refugium-view/src/dashboard/format.rs	"about {month} {year}"	1	token
+crates/refugium-view/src/dashboard/format.rs	"block {}"	1	token
+crates/refugium-view/src/dashboard/format.rs	"{day} {month} {year}"	1	token
+crates/refugium-view/src/dashboard/format.rs	"{tens}{ones}"	1	token
+crates/refugium-view/src/dashboard/format.rs	"{} ({ESTIMATED_NO_NODE})"	1	token
+crates/refugium-view/src/dashboard/format.rs	"{} {unit}"	1	token
+crates/refugium-view/src/dashboard/format.rs	"{}, {a}"	1	token
+crates/refugium-view/src/dashboard/grid/banner.rs	"<AMOUNT>"	1	key
+crates/refugium-view/src/dashboard/grid/banner.rs	"<COUNT>"	1	key
+crates/refugium-view/src/dashboard/grid/banner.rs	"<E>"	1	key
+crates/refugium-view/src/dashboard/grid/banner.rs	"<HEIGHT>"	1	key
+crates/refugium-view/src/dashboard/grid/banner.rs	"<W>"	1	key
+crates/refugium-view/src/dashboard/grid/banner.rs	"T-GR-117"	1	id
+crates/refugium-view/src/dashboard/grid/banner.rs	"T-GR-118"	1	id
+crates/refugium-view/src/dashboard/grid/banner.rs	"T-GR-119"	1	id
+crates/refugium-view/src/dashboard/grid/banner.rs	"T-GR-66"	1	id
+crates/refugium-view/src/dashboard/grid/banner.rs	"T-GR-67"	1	id
+crates/refugium-view/src/dashboard/grid/banner.rs	"T-GR-68"	1	id
+crates/refugium-view/src/dashboard/grid/banner.rs	"T-GR-69"	1	id
+crates/refugium-view/src/dashboard/grid/banner.rs	"T-GR-70"	1	id
+crates/refugium-view/src/dashboard/grid/banner.rs	"T-GR-71"	1	id
+crates/refugium-view/src/dashboard/grid/banner.rs	"{name}, {}"	1	token
+crates/refugium-view/src/dashboard/grid/layout.rs	"<N EARLIER>"	1	key
+crates/refugium-view/src/dashboard/grid/layout.rs	"<TICK>"	1	key
+crates/refugium-view/src/dashboard/grid/layout.rs	"<TIP>"	1	key
+crates/refugium-view/src/dashboard/grid/layout.rs	"<TOTAL>"	1	key
+crates/refugium-view/src/dashboard/grid/layout.rs	"T-GR-02"	1	id
+crates/refugium-view/src/dashboard/grid/layout.rs	"T-GR-03"	1	id
+crates/refugium-view/src/dashboard/grid/layout.rs	"T-GR-04"	1	id
+crates/refugium-view/src/dashboard/grid/layout.rs	"T-GR-05"	1	id
+crates/refugium-view/src/dashboard/grid/layout.rs	"T-GR-07"	1	id
+crates/refugium-view/src/dashboard/grid/layout.rs	"T-GR-08"	1	id
+crates/refugium-view/src/dashboard/grid/layout.rs	"T-GR-09"	1	id
+crates/refugium-view/src/dashboard/grid/layout.rs	"T-GR-10"	1	id
+crates/refugium-view/src/dashboard/grid/layout.rs	"T-GR-27"	1	id
+crates/refugium-view/src/dashboard/grid/order.rs	"T-GR-46"	1	id
+crates/refugium-view/src/dashboard/grid/order.rs	"T-GR-47"	1	id
+crates/refugium-view/src/dashboard/grid/order.rs	"T-GR-48"	1	id
+crates/refugium-view/src/dashboard/grid/order.rs	"T-GR-49"	1	id
+crates/refugium-view/src/dashboard/grid/order.rs	"creation"	1	token
+crates/refugium-view/src/dashboard/grid/order.rs	"largest"	1	token
+crates/refugium-view/src/dashboard/grid/order.rs	"soonest"	1	token
+crates/refugium-view/src/dashboard/grid/order.rs	"yours"	1	token
+crates/refugium-view/src/dashboard/grid/settings.rs	"grid-settings"	1	command
+crates/refugium-view/src/dashboard/grid/settings.rs	"refugium-grid\n{set_id}"	1	token
+crates/refugium-view/src/dashboard/grid/settings.rs	"tmp"	1	token
+crates/refugium-view/src/dashboard/grid/settings.rs	"{b:02x}"	1	token
+crates/refugium-view/src/dashboard/grid/settings.rs	"{set_id}\n{txid}:{vout}"	1	token
+crates/refugium-view/src/dashboard/grid/texts.rs	"+<TICK> yr"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	", of which <UNCONFIRMED> is not confirmed yet"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	", or at <EPOCH WHEN> if that comes first"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	", or on <DATE> if that comes first"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	", or on <FLOOR>, whichever comes later"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<ABOUT WHEN>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<AMOUNT> in this epoch of <R>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<AMOUNT> is reaching <W> and is not confirmed yet. Once it confirms your heirs can spend it at once. Open the wallet to move it forward."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<AMOUNT> is reaching a variant wallet of <W>, which this version does not show, and is not confirmed yet. Once it confirms your heirs can spend it at once; once it confirms, Move them into this wallet on <W>'s screen can move it."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<AMOUNT> of it is in variant wallets, which this version does not show. They count in every total."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<AMOUNT> reached <COUNT> wallets that are already open to your heirs, first <W>. Your heirs can spend these coins now. Open each wallet to move them forward."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<AMOUNT> reached <W> in <HEIGHT>. Your heirs can spend these coins now. Open the wallet to move them forward."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<AMOUNT> reached a variant wallet of <W>, which this version does not show. Your heirs can spend these coins now; on <W>'s screen, Move them into this wallet moves them into its Main wallet, where your heirs can still spend them."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<AMOUNT> reached variant wallets of <COUNT> open wallets, first <W>, which this version does not show. Your heirs can spend these coins now; on each wallet's screen, Move them into this wallet moves them into its Main wallet, where your heirs can still spend them."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<AMOUNT>"	2	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<COUNT>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<DATE>"	6	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<DELTA>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<E> itself opens to your heirs on <DATE>, if that comes first."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<E>"	2	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<EPOCH WHEN>"	3	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<FLOOR>"	3	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<GLOSS e>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<HEIGHT>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<K>"	2	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<LEFT WAIT> left"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<LEFT WAIT>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<NEW WHEN>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<OLDEST WHEN>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<OPEN AMOUNT> open to heir"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<ORDER>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<R> is already the bottom row."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<R> is already the top row."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<R> moved to row <n> of <K>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<R>"	8	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<R>, <EPOCH A11Y>: <TAG>, <AMOUNT>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<R>, row <n> of <K>, <ROW TOTAL>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<R>: more epochs to the right, funded"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<R>: more epochs to the right, funded, deadline approaching"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<R>: more epochs to the right, funded, past its deadline, your heirs can spend"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<R>: more epochs to the right, none holding coins"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"<ROW TOTAL>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<TIP>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<UNCONFIRMED>"	1	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<WAIT>"	3	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"<n>"	2	key
+crates/refugium-view/src/dashboard/grid/texts.rs	"A future version of Refugium Wallet will show variants."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"A mark on the rail shows when a wallet's coins open to your heirs: an amber X where you need to act, an ice dot when funded, a dim dot when empty. A wait refuge's mark sits where its first coins open; a dashed dot shows where a deposit made now would open."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"A refuge is a main wallet and its time-shifted copies, all derived from the same seed phrases, so one backup covers them all."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"All refuges"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Bar height: the balance against the largest wallet"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Click or press Enter to open this wallet."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Coins arrived in an epoch that is already open to your heirs"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Coins sent here later are open to your heirs at once."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Creation order"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Date refuge: each wallet opens on its own date"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Dismiss"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Drag a refuge by its name, or use its arrows, to put the rows in your own order"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Each copy has its own keys and time locks: later dates each epoch, shorter or split waits for variants. The backup is your seed phrases plus your Refugium plate."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Each deposit opens to your heirs <WAIT> after it confirms. This wait counts time, not blocks, so no date is shown for each coin."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Empty"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Every coin in this wallet opens to your heirs on <DATE>."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"From the Refugium glossary, refuge."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Funded"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Hide earlier epochs"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Its coins are not confirmed yet: each wait starts when its deposit confirms."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Largest balance"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Less"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"More"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Move <R> down"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Move <R> up"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Move soon"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Move them forward to put them back under a later date."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Move these coins forward before then."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"No path of this wallet waits for a time: these coins can be spent now."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"No path waits for a time"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Open <E>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Open to heir"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Opens <WAIT> after each deposit"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Opens <WAIT> after each deposit, or on a date"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Opens on a date, one epoch every <DELTA>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Opens on dates mr counts in time, not blocks."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Order the refuges"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Refresh soon"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Refresh the wait before then."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Refresh the wait to start their wait again."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Refuge"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Refugium Wallet cannot tell when these coins open. The wallet's screen shows mr's label."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Refugium Wallet cannot tell when these wallets open. Open one to see mr's reply."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Refugium Wallet cannot tell when this wallet opens. Its screen shows mr's reply."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Right-click the refuge column, or use the order button, for Creation order, Your order, Soonest to open or Largest balance"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Row order: <ORDER>. Change the order"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Rows in <ORDER>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Show 1 earlier epoch"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Show <N EARLIER> earlier epochs"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Soonest to open"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Starts at the oldest epoch still holding coins"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Starts today: no epoch holds coins yet"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-DB-04"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-DB-05"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-DB-06"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-01"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-02"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-03"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-04"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-05"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-06"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-07"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-08"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-09"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-10"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-100"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-101"	4	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-102"	3	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-104"	4	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-105"	3	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-106"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-107"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-109"	3	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-11"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-110"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-111"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-112"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-113"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-114"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-115"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-116"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-117"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-118"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-119"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-12"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-13"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-14"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-15"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-16"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-17"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-18"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-19"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-20"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-21"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-22"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-23"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-24"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-25"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-26"	6	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-27"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-30"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-31"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-32"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-33"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-34"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-35"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-36"	3	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-37"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-38"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-39"	3	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-40"	3	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-41"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-42"	3	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-43"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-44"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-45"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-46"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-47"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-48"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-49"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-50"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-51"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-52"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-53"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-54"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-55"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-56"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-57"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-58"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-60"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-61"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-62"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-63"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-64"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-65"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-66"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-67"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-68"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-69"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-70"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-71"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-72"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-73"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-74"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-75"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-76"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-77"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-78"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-79"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-80"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-81"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-82"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-83"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-84"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-85"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-86"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-87"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-88"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-89"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-90"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-91"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-92"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-93"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-94"	1	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-95"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-96"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-97"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-98"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"T-GR-99"	2	id
+crates/refugium-view/src/dashboard/grid/texts.rs	"The bottom row adds up each epoch across your refuges"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"The oldest coins here open to your heirs at <OLDEST WHEN> or on <FLOOR>, whichever comes later."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"The refuge column stays; the epochs scroll sideways (Shift and the mouse wheel, Tab to a cell, or Left and Right on a cell)."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"The stack and the number show how many variant wallets hold coins in that epoch. Their coins count in every total, and the ring and the mark follow whichever coins open first. This version does not show variants yet; a future version will."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"This wallet holds no coins. A deposit confirmed in the next block opens to your heirs at <NEW WHEN>."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"This wallet holds no coins. Coins sent here open to your heirs at <EPOCH WHEN>."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"This wallet holds no coins. Coins sent here open to your heirs on <DATE>."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"This wallet holds no coins. Each deposit opens to your heirs <WAIT> after it confirms"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Those coins open to your heirs first, so the ring, the mark and the tag follow them."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Ticks are 52,560 blocks apart, about a year at 10 minutes a block. When they are close together only some carry a label. The epochs are spaced by the refuge with the shortest time between epochs."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Today"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Total <TOTAL>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Turn definitions off in Settings"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Variant wallets holding coins in this epoch: <COUNT>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Wait refuge: the ring shows the time left until its first coins open, full when the wait starts, amber when nearly empty"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Your heirs can spend these coins now."	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Your order"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"Your refuges on one time line"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"act before it opens"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"any time"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"more \u{2192}"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"no coins waiting"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"no coins"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"not known"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"open now"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"open to your heirs now"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"opened <DATE>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"opens <ABOUT WHEN> at the latest"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"opens <ABOUT WHEN>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"opens <DATE> at the latest"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"opens <DATE>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"opens <EPOCH WHEN> at the latest"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"opens <FLOOR> at the earliest"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"opens at <HEIGHT>"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"resting"	1	token
+crates/refugium-view/src/dashboard/grid/texts.rs	"wait starts when confirmed"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"your heirs can spend now"	1	list
+crates/refugium-view/src/dashboard/grid/texts.rs	"{w}, "	1	token
+crates/refugium-view/src/dashboard/grid/texts.rs	"{} of {of}"	1	token
+crates/refugium-view/src/dashboard/grid/texts.rs	"{}, {}: {tag}{}"	1	record
+crates/refugium-view/src/dashboard/mod.rs	"OVERVIEW"	1	token
+crates/refugium-view/src/dashboard/mod.rs	"{note} · {}"	2	token
+crates/refugium-view/src/dashboard/mod.rs	"{status} · {}"	1	token
+crates/refugium-view/src/dashboard/texts.rs	"COMPROMISED"	1	token
+crates/refugium-view/src/dashboard/texts.rs	"Enter the consent lines"	1	list
+crates/refugium-view/src/dashboard/texts.rs	"Re-check {plate}"	1	token
+crates/refugium-view/src/dashboard/texts.rs	"Spending wallet"	1	compared
+crates/refugium-view/src/dashboard/texts.rs	"The lines are lost"	1	list
+crates/refugium-view/src/dashboard/texts.rs	"There are none"	1	list
+crates/refugium-view/src/dashboard/texts.rs	"retired"	1	token
+crates/refugium-view/src/dashboard/texts.rs	"setup"	1	token
+crates/refugium-view/src/dashboard/texts.rs	"setups"	1	token
+crates/refugium-view/src/dashboard/texts.rs	"verified {}"	1	token
+crates/refugium-view/src/dashboard/texts.rs	"{shape} · {members}"	1	token
+crates/refugium-view/src/dashboard/texts.rs	"{title} \u{2192} {warn}{tail}"	1	token
+crates/refugium-view/src/field_guard.rs	"ms1"	1	token
+crates/refugium-view/src/field_guard.rs	"tprv"	1	token
+crates/refugium-view/src/field_guard.rs	"uprv"	1	token
+crates/refugium-view/src/field_guard.rs	"vprv"	1	token
+crates/refugium-view/src/field_guard.rs	"xprv"	1	token
+crates/refugium-view/src/field_guard.rs	"yprv"	1	token
+crates/refugium-view/src/field_guard.rs	"zprv"	1	token
+crates/refugium-view/src/field_guard.rs	"{SEED_BACKUP_LINE} {SEED_RULE_TEXT}"	1	token
+crates/refugium-view/src/kits/check.rs	"CheckFound"	1	token
+crates/refugium-view/src/kits/check.rs	"given"	1	token
+crates/refugium-view/src/kits/check.rs	"gone"	1	token
+crates/refugium-view/src/kits/check.rs	"packed"	1	token
+crates/refugium-view/src/kits/check.rs	"paper"	1	token
+crates/refugium-view/src/kits/check.rs	"steel"	1	token
+crates/refugium-view/src/kits/cover.rs	", or with "	1	compared
+crates/refugium-view/src/kits/cover.rs	"SEED {l}"	1	token
+crates/refugium-view/src/kits/cover.rs	"SEED {}"	1	token
+crates/refugium-view/src/kits/cover.rs	"alone"	1	token
+crates/refugium-view/src/kits/cover.rs	"bag"	1	token
+crates/refugium-view/src/kits/cover.rs	"kit"	1	token
+crates/refugium-view/src/kits/cover.rs	"plate 1"	1	compared
+crates/refugium-view/src/kits/cover.rs	"plate {one}"	1	token
+crates/refugium-view/src/kits/cover.rs	"{body}{end}."	1	token
+crates/refugium-view/src/kits/cover.rs	"{died} {} {}"	1	token
+crates/refugium-view/src/kits/cover.rs	"{head}{}{five}{}{six}{}"	1	token
+crates/refugium-view/src/kits/cover.rs	"{head}{}{seven}{}"	1	token
+crates/refugium-view/src/kits/cover.rs	"{k} of {names}"	1	token
+crates/refugium-view/src/kits/cover.rs	"{} of {}"	1	token
+crates/refugium-view/src/kits/cover.rs	"{} {last} {l}"	1	token
+crates/refugium-view/src/kits/files.rs	"mk1"	1	token
+crates/refugium-view/src/kits/files.rs	"mr1"	1	token
+crates/refugium-view/src/kits/files.rs	"refugium-kit-page-{name}-{}.html"	1	token
+crates/refugium-view/src/kits/files.rs	"refugium-kit-print-{}-{name}.txt"	1	file
+crates/refugium-view/src/kits/files.rs	"refugium-kit-{}-{name}-{x}.txt"	1	file
+crates/refugium-view/src/kits/mod.rs	" ({name})"	1	token
+crates/refugium-view/src/kits/mod.rs	"%Y-%m-%d"	1	token
+crates/refugium-view/src/kits/mod.rs	"@{seat}={}"	1	token
+crates/refugium-view/src/kits/mod.rs	"SEED {l}"	1	token
+crates/refugium-view/src/kits/mod.rs	"SEED {}"	1	token
+crates/refugium-view/src/kits/mod.rs	"erased"	1	token
+crates/refugium-view/src/kits/mod.rs	"have"	1	token
+crates/refugium-view/src/kits/mod.rs	"import.json"	1	file
+crates/refugium-view/src/kits/mod.rs	"left"	1	token
+crates/refugium-view/src/kits/mod.rs	"mr-sitting kit-seed --request refugium-kit-request-<set8>.txt --check refugium-kit-check-<L><seat>-<req4>.txt"	1	command
+crates/refugium-view/src/kits/mod.rs	"mr-sitting kit-write --kit <file>"	1	command
+crates/refugium-view/src/kits/mod.rs	"paper"	1	token
+crates/refugium-view/src/kits/mod.rs	"plate"	1	token
+crates/refugium-view/src/kits/mod.rs	"root"	1	token
+crates/refugium-view/src/kits/mod.rs	"steel"	1	token
+crates/refugium-view/src/kits/mod.rs	"unused"	1	token
+crates/refugium-view/src/kits/mod.rs	"{b:02x}"	1	token
+crates/refugium-view/src/kits/mod.rs	"{} and {last}"	1	token
+crates/refugium-view/src/kits/pack.rs	"%Y-%m-%d"	1	token
+crates/refugium-view/src/kits/pack.rs	"1z"	1	token
+crates/refugium-view/src/kits/pack.rs	"<D>"	1	key
+crates/refugium-view/src/kits/pack.rs	"<d1>"	1	key
+crates/refugium-view/src/kits/pack.rs	"SEED {letter}"	1	token
+crates/refugium-view/src/kits/pack.rs	"none"	1	token
+crates/refugium-view/src/kits/pack.rs	"{} and {last}"	1	token
+crates/refugium-view/src/kits/page.rs	"%Y-%m-%d"	2	token
+crates/refugium-view/src/kits/page.rs	"&amp;"	1	token
+crates/refugium-view/src/kits/page.rs	"&gt;"	1	token
+crates/refugium-view/src/kits/page.rs	"&lt;"	1	token
+crates/refugium-view/src/kits/page.rs	"&quot;"	1	token
+crates/refugium-view/src/kits/page.rs	":@{seat}="	1	token
+crates/refugium-view/src/kits/page.rs	"<!doctype html>\n<html><head><meta charset=\"utf-8\"><style>\\nbody{font-family:sans-serif;margin:2em}pre{white-space:pre-wrap;overflow-wrap:anywhere}\\ntd{border:1px solid;padding:2px 8px}figure{display:inline-block;margin:1em;max-width:16em;\\noverflow-wrap:anywhere;vertical-align:top}</style></head><body>\n"	1	file
+crates/refugium-view/src/kits/page.rs	"</body></html>\n"	2	file
+crates/refugium-view/src/kits/page.rs	"</figure>\n"	1	token
+crates/refugium-view/src/kits/page.rs	"</table>\n"	1	file
+crates/refugium-view/src/kits/page.rs	"</tr>\n"	1	file
+crates/refugium-view/src/kits/page.rs	"<address>"	1	key
+crates/refugium-view/src/kits/page.rs	"<figcaption>{}</figcaption>"	1	token
+crates/refugium-view/src/kits/page.rs	"<figure>"	1	key
+crates/refugium-view/src/kits/page.rs	"<p>{}</p>"	1	file
+crates/refugium-view/src/kits/page.rs	"<p>{}</p>\n"	1	file
+crates/refugium-view/src/kits/page.rs	"<p>{}</p>\n<pre>{}</pre>\n"	2	file
+crates/refugium-view/src/kits/page.rs	"<table>\n"	1	file
+crates/refugium-view/src/kits/page.rs	"<td>{}</td>"	1	file
+crates/refugium-view/src/kits/page.rs	"<tr>"	1	file
+crates/refugium-view/src/kits/page.rs	"@{seat}={}"	1	token
+crates/refugium-view/src/kits/page.rs	"box"	1	token
+crates/refugium-view/src/kits/page.rs	"card digest: {}"	1	record
+crates/refugium-view/src/kits/page.rs	"letter {letter}"	1	token
+crates/refugium-view/src/kits/page.rs	"m/{}"	1	path
+crates/refugium-view/src/kits/page.rs	"{}:@{seat}={}"	1	token
+crates/refugium-view/src/kits/people.rs	"{b:02x}"	1	token
+crates/refugium-view/src/kits/people.rs	"{slug}-{}"	1	token
+crates/refugium-view/src/kits/record.rs	"arranged"	1	token
+crates/refugium-view/src/kits/record.rs	"bag"	2	token
+crates/refugium-view/src/kits/record.rs	"box"	1	token
+crates/refugium-view/src/kits/record.rs	"card"	1	token
+crates/refugium-view/src/kits/record.rs	"co-signer"	1	command
+crates/refugium-view/src/kits/record.rs	"code"	1	token
+crates/refugium-view/src/kits/record.rs	"copy"	1	token
+crates/refugium-view/src/kits/record.rs	"day"	5	token
+crates/refugium-view/src/kits/record.rs	"destroyed"	1	token
+crates/refugium-view/src/kits/record.rs	"erased"	1	token
+crates/refugium-view/src/kits/record.rs	"form"	1	token
+crates/refugium-view/src/kits/record.rs	"from"	1	token
+crates/refugium-view/src/kits/record.rs	"given"	1	token
+crates/refugium-view/src/kits/record.rs	"gone"	1	token
+crates/refugium-view/src/kits/record.rs	"have"	1	token
+crates/refugium-view/src/kits/record.rs	"heir"	1	token
+crates/refugium-view/src/kits/record.rs	"holder"	1	token
+crates/refugium-view/src/kits/record.rs	"how"	2	token
+crates/refugium-view/src/kits/record.rs	"id"	1	token
+crates/refugium-view/src/kits/record.rs	"keep"	1	token
+crates/refugium-view/src/kits/record.rs	"kits"	1	token
+crates/refugium-view/src/kits/record.rs	"later"	1	token
+crates/refugium-view/src/kits/record.rs	"left"	1	token
+crates/refugium-view/src/kits/record.rs	"letter"	1	token
+crates/refugium-view/src/kits/record.rs	"list"	1	token
+crates/refugium-view/src/kits/record.rs	"lost"	1	token
+crates/refugium-view/src/kits/record.rs	"made"	1	token
+crates/refugium-view/src/kits/record.rs	"moved"	1	token
+crates/refugium-view/src/kits/record.rs	"name"	1	token
+crates/refugium-view/src/kits/record.rs	"ok"	1	token
+crates/refugium-view/src/kits/record.rs	"oldbag"	1	token
+crates/refugium-view/src/kits/record.rs	"owner"	1	token
+crates/refugium-view/src/kits/record.rs	"packed"	1	token
+crates/refugium-view/src/kits/record.rs	"page"	1	token
+crates/refugium-view/src/kits/record.rs	"paper"	2	token
+crates/refugium-view/src/kits/record.rs	"passphrase"	1	token
+crates/refugium-view/src/kits/record.rs	"people"	1	token
+crates/refugium-view/src/kits/record.rs	"person"	1	token
+crates/refugium-view/src/kits/record.rs	"plate"	1	token
+crates/refugium-view/src/kits/record.rs	"pouch"	1	token
+crates/refugium-view/src/kits/record.rs	"read"	1	token
+crates/refugium-view/src/kits/record.rs	"request"	1	token
+crates/refugium-view/src/kits/record.rs	"requests"	1	token
+crates/refugium-view/src/kits/record.rs	"role"	1	token
+crates/refugium-view/src/kits/record.rs	"root"	1	token
+crates/refugium-view/src/kits/record.rs	"saved"	1	token
+crates/refugium-view/src/kits/record.rs	"seal"	1	token
+crates/refugium-view/src/kits/record.rs	"seals"	1	token
+crates/refugium-view/src/kits/record.rs	"seat"	2	token
+crates/refugium-view/src/kits/record.rs	"seats"	1	token
+crates/refugium-view/src/kits/record.rs	"seedhammer"	1	token
+crates/refugium-view/src/kits/record.rs	"seeds"	1	token
+crates/refugium-view/src/kits/record.rs	"set"	1	token
+crates/refugium-view/src/kits/record.rs	"sha256"	1	token
+crates/refugium-view/src/kits/record.rs	"steel"	2	token
+crates/refugium-view/src/kits/record.rs	"ticks"	1	token
+crates/refugium-view/src/kits/record.rs	"title"	1	token
+crates/refugium-view/src/kits/record.rs	"unused"	1	token
+crates/refugium-view/src/kits/record.rs	"used"	1	token
+crates/refugium-view/src/kits/record.rs	"v"	1	token
+crates/refugium-view/src/kits/record.rs	"where"	1	token
+crates/refugium-view/src/kits/record.rs	"word"	1	token
+crates/refugium-view/src/kits/request.rs	"ms1"	1	token
+crates/refugium-view/src/kits/request.rs	"qpzry9x8gf2tvdw0s3jn54khce6mua7l"	1	token
+crates/refugium-view/src/kits/request.rs	"refugium-kit-request 1"	1	command
+crates/refugium-view/src/kits/request.rs	"refugium-kit-request-{}.txt"	1	file
+crates/refugium-view/src/kits/states.rs	"given"	1	token
+crates/refugium-view/src/kits/states.rs	"gone"	1	token
+crates/refugium-view/src/kits/states.rs	"packed"	1	token
+crates/refugium-view/src/mr_panel.rs	"--digest"	1	command
+crates/refugium-view/src/mr_panel.rs	"--keys"	1	command
+crates/refugium-view/src/mr_panel.rs	"--seat-check"	1	command
+crates/refugium-view/src/mr_panel.rs	"--seeds"	1	command
+crates/refugium-view/src/mr_panel.rs	"--set-id"	1	command
+crates/refugium-view/src/mr_panel.rs	"mr repair"	1	list
+crates/refugium-view/src/mr_panel.rs	"mr: "	1	token
+crates/refugium-view/src/mr_panel.rs	"warning: "	1	token
+crates/refugium-view/src/network.rs	"BTC"	1	token
+crates/refugium-view/src/network.rs	"Mainnet"	1	chain
+crates/refugium-view/src/network.rs	"Regtest"	1	chain
+crates/refugium-view/src/network.rs	"Signet"	1	chain
+crates/refugium-view/src/network.rs	"Testnet"	1	chain
+crates/refugium-view/src/network.rs	"rBTC"	1	token
+crates/refugium-view/src/network.rs	"sBTC"	1	token
+crates/refugium-view/src/network.rs	"tBTC"	1	token
+crates/refugium-view/src/network.rs	"test"	1	chain
+crates/refugium-view/src/network.rs	"testnet3"	1	chain
+crates/refugium-view/src/network.rs	"testnet4"	2	chain
+crates/refugium-view/src/restore/birth.rs	"main"	1	chain
+crates/refugium-view/src/restore/birth.rs	"regtest"	1	chain
+crates/refugium-view/src/restore/birth.rs	"signet"	1	chain
+crates/refugium-view/src/restore/birth.rs	"testnet4"	1	chain
+crates/refugium-view/src/restore/birth.rs	"wallet birth: "	1	compared
+crates/refugium-view/src/restore/birth.rs	"{PREFIX}{} unknown yet {}"	1	record
+crates/refugium-view/src/restore/birth.rs	"{PREFIX}{} {height} {year:04}-{month:02}-{day:02} {}"	1	token
+crates/refugium-view/src/restore/device.rs	" or "	1	token
+crates/refugium-view/src/restore/device.rs	"1. On another computer, write a live Linux image, such as Ubuntu, to a USB stick."	1	list
+crates/refugium-view/src/restore/device.rs	"2. Copy mr-sitting for Linux from Refugium's download page to a second USB stick."	1	list
+crates/refugium-view/src/restore/device.rs	"3. Unplug the spare computer's network cable, then start it from the first stick."	1	list
+crates/refugium-view/src/restore/device.rs	"4. In the live system, turn Wi-Fi off before anything else."	1	list
+crates/refugium-view/src/restore/device.rs	"5. Plug in the second stick and run mr-sitting from it in a terminal."	1	list
+crates/refugium-view/src/restore/device.rs	"6. When done, shut the computer down: the live system keeps nothing."	1	list
+crates/refugium-view/src/restore/device.rs	"Back"	3	compared
+crates/refugium-view/src/restore/device.rs	"Back"	4	list
+crates/refugium-view/src/restore/device.rs	"Check"	1	list
+crates/refugium-view/src/restore/device.rs	"Close"	1	compared
+crates/refugium-view/src/restore/device.rs	"Done"	1	compared
+crates/refugium-view/src/restore/device.rs	"Done"	1	list
+crates/refugium-view/src/restore/device.rs	"How"	1	list
+crates/refugium-view/src/restore/device.rs	"My device now holds my seed"	1	compared
+crates/refugium-view/src/restore/device.rs	"No, it is different"	1	list
+crates/refugium-view/src/restore/device.rs	"SEED {}"	1	token
+crates/refugium-view/src/restore/device.rs	"Save the registration file…"	1	list
+crates/refugium-view/src/restore/device.rs	"Seed {l} grows from root 1, and root 1's plate is never loaded on a device. On the offline computer, run: mr-sitting child --network {net} --letters {l}. Type root 1's plate when it asks, and root 1's passphrase if it has one, and type the words it prints for seed {l} into the device, with seed {l}'s passphrase if it has one."	1	command
+crates/refugium-view/src/restore/device.rs	"The device refused it"	1	list
+crates/refugium-view/src/restore/device.rs	"Yes, it matches"	1	list
+crates/refugium-view/src/restore/device.rs	"address_at"	3	key
+crates/refugium-view/src/restore/device.rs	"after("	1	script
+crates/refugium-view/src/restore/device.rs	"fp_at"	3	key
+crates/refugium-view/src/restore/device.rs	"mr-sitting child --network {} --letters {}"	1	command
+crates/refugium-view/src/restore/device.rs	"registered_at"	3	key
+crates/refugium-view/src/restore/device.rs	"{b:02x}"	1	token
+crates/refugium-view/src/restore/device.rs	"{head}after(1260000){rest}"	1	script
+crates/refugium-view/src/restore/device.rs	"{name}.json"	1	file
+crates/refugium-view/src/restore/lock_diag.rs	"/proc/{pid}/stat"	1	token
+crates/refugium-view/src/restore/lock_diag.rs	"afs"	1	token
+crates/refugium-view/src/restore/lock_diag.rs	"ceph"	1	token
+crates/refugium-view/src/restore/lock_diag.rs	"cifs"	1	token
+crates/refugium-view/src/restore/lock_diag.rs	"coda"	1	token
+crates/refugium-view/src/restore/lock_diag.rs	"ncp"	1	token
+crates/refugium-view/src/restore/lock_diag.rs	"nfs"	1	token
+crates/refugium-view/src/restore/lock_diag.rs	"refugium lock holder 1"	1	compared
+crates/refugium-view/src/restore/lock_diag.rs	"smb"	1	token
+crates/refugium-view/src/restore/lock_diag.rs	"smb2"	1	token
+crates/refugium-view/src/restore/lock_diag.rs	"x"	1	token
+crates/refugium-view/src/restore/lock_diag.rs	"{HOLDER_HEADER}\n{}\t{start}\t{}\n"	1	token
+crates/refugium-view/src/restore/mod.rs	"=sc:"	1	token
+crates/refugium-view/src/restore/mod.rs	"`--seat-check "	1	token
+crates/refugium-view/src/restore/mod.rs	"the path begins with `m/`"	1	path
+crates/refugium-view/src/restore/mod.rs	"tpub"	1	token
+crates/refugium-view/src/restore/mod.rs	"xpub"	1	token
+crates/refugium-view/src/restore/mod.rs	"{origin}]{}"	1	token
+crates/refugium-view/src/restore/run.rs	"%Y-%m-%d"	1	token
+crates/refugium-view/src/restore/run.rs	"blank"	1	token
+crates/refugium-view/src/restore/run.rs	"descriptors"	2	token
+crates/refugium-view/src/restore/run.rs	"disable_private_keys"	1	key
+crates/refugium-view/src/restore/run.rs	"false"	2	token
+crates/refugium-view/src/restore/run.rs	"load_on_startup"	1	key
+crates/refugium-view/src/restore/run.rs	"private_keys_enabled"	1	key
+crates/refugium-view/src/restore/run.rs	"timestamp"	1	token
+crates/refugium-view/src/restore/run.rs	"wallet_name"	1	key
+crates/refugium-view/src/restore/run.rs	"watch-{first8}"	1	token
+crates/refugium-view/src/restore/run.rs	"{digits}{}"	1	token
+crates/refugium-view/src/restore/run.rs	"{int}{frac}"	1	token
+crates/refugium-view/src/restore/scan.rs	"@{i}="	1	token
+crates/refugium-view/src/restore/scan.rs	"wallet birth: {chain} unknown yet {name}"	1	record
+crates/refugium-view/src/restore/scan.rs	"{chunk_set_id:05x}"	1	token
+crates/refugium-view/src/restore/scan.rs	"{id}@{}={}"	1	token
+crates/refugium-view/src/restore/scan.rs	"{s}:"	1	token
+crates/refugium-view/src/restore/scan/codes.rs	"@{seat}={body}"	1	token
+crates/refugium-view/src/restore/scan/codes.rs	"{head} Still needed: {}."	1	list
+crates/refugium-view/src/restore/scan/codes.rs	"{id}:@{}={}"	1	token
+crates/refugium-view/src/restore/scan_record.rs	".config"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"APPDATA"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"Application Support"	1	compared
+crates/refugium-view/src/restore/scan_record.rs	"FileRecords"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"HOME"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"Library"	1	compared
+crates/refugium-view/src/restore/scan_record.rs	"Refugium"	2	compared
+crates/refugium-view/src/restore/scan_record.rs	"ScanRecords"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"SharedRecords"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"XDG_CONFIG_HOME"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"macos"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"pending"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"refugium scan records 1"	1	record
+crates/refugium-view/src/restore/scan_record.rs	"refugium"	2	token
+crates/refugium-view/src/restore/scan_record.rs	"scan-records"	1	command
+crates/refugium-view/src/restore/scan_record.rs	"scan-records.lock"	1	file
+crates/refugium-view/src/restore/scan_record.rs	"tmp"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"windows"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"{RECORD_HEADER}\n"	1	token
+crates/refugium-view/src/restore/scan_record.rs	"{t}\t{}\t{}\t{c}\n"	1	token
+crates/refugium-view/src/restore/state.rs	"dismissed"	2	token
+crates/refugium-view/src/restore/state.rs	"open"	2	token
+crates/refugium-view/src/restore/state.rs	"rescanned"	1	token
+crates/refugium-view/src/restore/state.rs	"wallet birth: {} {} {} {}"	1	record
+crates/refugium-view/src/restore/state.rs	"{year:04}-{month:02}-{day:02}"	1	token
+crates/refugium-view/src/restore/texts.rs	"<n>"	2	key
+crates/refugium-view/src/restore/texts.rs	"Back"	2	compared
+crates/refugium-view/src/restore/texts.rs	"Bitcoin Core is scanning the whole chain for this Refugium's wallet again, as you asked (hours without -blockfilterindex=1). Amounts and addresses show when it ends."	1	command
+crates/refugium-view/src/restore/texts.rs	"Check"	1	compared
+crates/refugium-view/src/restore/texts.rs	"Check"	1	list
+crates/refugium-view/src/restore/texts.rs	"Key plates"	1	list
+crates/refugium-view/src/restore/texts.rs	"Node"	1	list
+crates/refugium-view/src/restore/texts.rs	"Refugium Wallet has no record that Bitcoin Core finished a scan of the chain for this Refugium's wallet in this session or the last 24 hours. If a scan was cut short, amounts and addresses can miss payments. A rescan scans the whole chain again: hours without -blockfilterindex=1, and amounts and addresses wait until it ends. You can go on watching without one."	1	command
+crates/refugium-view/src/restore/texts.rs	"Refugium plate"	1	list
+crates/refugium-view/src/restore/texts.rs	"Seat checks"	1	list
+crates/refugium-view/src/restore/texts.rs	"Watch wallet"	1	list
+crates/refugium-view/src/restore/texts.rs	"card digest: "	1	record
+crates/refugium-view/src/restore/texts.rs	"set id: "	1	compared
+crates/refugium-view/src/restore/texts.rs	"verify: passed"	1	compared
+crates/refugium-view/src/restore/texts.rs	"verify: passed, but "	1	compared
+crates/refugium-view/src/restore/texts.rs	"{text} {}"	1	token
+crates/refugium-view/src/saveload/file.rs	".lock"	1	file
+crates/refugium-view/src/saveload/file.rs	".refugium-wallet.{pid}.{n}.tmp"	1	token
+crates/refugium-view/src/saveload/file.rs	".tmp"	1	token
+crates/refugium-view/src/saveload/file.rs	"apple"	1	token
+crates/refugium-view/src/saveload/file.rs	"error"	1	token
+crates/refugium-view/src/saveload/file.rs	"path"	1	token
+crates/refugium-view/src/saveload/file.rs	"rename"	1	token
+crates/refugium-view/src/saveload/file.rs	"sync"	1	token
+crates/refugium-view/src/saveload/file.rs	"the OS random source failed: {e}"	1	record
+crates/refugium-view/src/saveload/format.rs	"signet"	1	chain
+crates/refugium-view/src/saveload/items.rs	"%Y-%m-%d %H:%M"	1	record
+crates/refugium-view/src/saveload/items.rs	", started "	1	compared
+crates/refugium-view/src/saveload/items.rs	"Restore, started {started}"	1	record
+crates/refugium-view/src/saveload/items.rs	"build_my_own"	1	key
+crates/refugium-view/src/saveload/items.rs	"{entry}, started {started}"	1	compared
+crates/refugium-view/src/saveload/last.rs	"last-save-path"	1	command
+crates/refugium-view/src/saveload/last.rs	"{text}\n"	1	token
+crates/refugium-view/src/saveload/model.rs	"CloudStorage"	1	token
+crates/refugium-view/src/saveload/model.rs	"Dropbox"	1	list
+crates/refugium-view/src/saveload/model.rs	"Google Drive"	1	list
+crates/refugium-view/src/saveload/model.rs	"Heir"	1	compared
+crates/refugium-view/src/saveload/model.rs	"MEGA"	1	token
+crates/refugium-view/src/saveload/model.rs	"Mobile Documents"	1	list
+crates/refugium-view/src/saveload/model.rs	"My Drive"	1	list
+crates/refugium-view/src/saveload/model.rs	"Nextcloud"	1	list
+crates/refugium-view/src/saveload/model.rs	"OneDrive"	1	token
+crates/refugium-view/src/saveload/model.rs	"Owner"	1	compared
+crates/refugium-view/src/saveload/model.rs	"Refugium"	1	compared
+crates/refugium-view/src/saveload/model.rs	"Sync"	1	list
+crates/refugium-view/src/saveload/model.rs	"component"	1	token
+crates/refugium-view/src/saveload/model.rs	"error"	1	token
+crates/refugium-view/src/saveload/model.rs	"iCloud Drive"	1	list
+crates/refugium-view/src/saveload/model.rs	"name"	2	token
+crates/refugium-view/src/saveload/model.rs	"ownCloud"	1	token
+crates/refugium-view/src/saveload/model.rs	"pCloud Drive"	1	list
+crates/refugium-view/src/saveload/model.rs	"path"	4	token
+crates/refugium-view/src/saveload/model.rs	"step"	1	token
+crates/refugium-view/src/saveload/model.rs	"{base} {n}.refugium"	1	token
+crates/refugium-view/src/saveload/model.rs	"{base}.refugium"	1	token
+crates/refugium-view/src/saveload/model.rs	"{} and {}"	1	token
+crates/refugium-view/src/saveload/model/overview.rs	"name"	1	token
+crates/refugium-view/src/saveload/model/overview.rs	"names"	1	token
+crates/refugium-view/src/saveload/model/overview.rs	"refuge name"	3	record
+crates/refugium-view/src/saveload/model/overview.rs	"target"	2	token
+crates/refugium-view/src/saveload/texts.rs	"<{name}>"	1	token
+crates/refugium-view/src/saveload/texts.rs	"Check"	1	compared
+crates/refugium-view/src/saveload/texts.rs	"Close Refugium Wallet? Your work in Create is not saved, and the Refugium is not saved anywhere."	1	compared
+crates/refugium-view/src/saveload/texts.rs	"Close Refugium Wallet? Your work in Create is not saved."	1	compared
+crates/refugium-view/src/saveload/texts.rs	"Close Refugium Wallet? Your work in Restore is not saved, and the Refugium is not saved anywhere."	1	compared
+crates/refugium-view/src/saveload/texts.rs	"Close Refugium Wallet? Your work in Restore is not saved."	1	compared
+crates/refugium-view/src/saveload/texts.rs	"Done"	1	compared
+crates/refugium-view/src/saveload/texts.rs	"Mint\u{2026}"	1	token
+crates/refugium-view/src/saveload/texts.rs	"Opening\u{2026}"	1	token
+crates/refugium-view/src/saveload/texts.rs	"Saving\u{2026}"	1	token
+crates/refugium-view/src/send/amounts.rs	"{f:0<decimals$}"	1	token
+crates/refugium-view/src/send/build.rs	"add_inputs"	1	key
+crates/refugium-view/src/send/build.rs	"bip32derivs"	1	token
+crates/refugium-view/src/send/build.rs	"changeAddress"	1	token
+crates/refugium-view/src/send/build.rs	"fee_rate"	1	key
+crates/refugium-view/src/send/build.rs	"inputs"	1	token
+crates/refugium-view/src/send/build.rs	"locktime"	1	token
+crates/refugium-view/src/send/build.rs	"options"	1	token
+crates/refugium-view/src/send/build.rs	"outputs"	1	token
+crates/refugium-view/src/send/build.rs	"replaceable"	1	token
+crates/refugium-view/src/send/build.rs	"subtractFeeFromOutputs"	1	token
+crates/refugium-view/src/send/texts.rs	" or "	2	token
+crates/refugium-view/src/send/texts.rs	"A PSBT you build before this one confirms spends the same coins: only one of them can confirm."	1	compared
+crates/refugium-view/src/send/texts.rs	"Change, {wallet}"	1	token
+crates/refugium-view/src/send/texts.rs	"Send"	1	compared
+crates/refugium-view/src/send/texts.rs	"unsigned.psbt"	1	file
+crates/refugium-view/src/send/texts.rs	"{address}: {} ({})"	1	record
+crates/refugium-view/src/send/texts.rs	"{address}: {}"	1	token
+crates/refugium-view/src/texts.rs	" ({deb} / {fedora})"	1	record
+crates/refugium-view/src/texts.rs	"A calendar mark identifies a condition tied to a particular date or block height."	1	list
+crates/refugium-view/src/texts.rs	"A partially signed Bitcoin transaction. Refugium exports an unsigned PSBT for signing with your signer."	1	list
+crates/refugium-view/src/texts.rs	"A position on a refuge’s time line. A cell opens the wallet for that refuge and epoch."	1	list
+crates/refugium-view/src/texts.rs	"A row in the dashboard. Its policy specifies who can spend and under what conditions."	1	list
+crates/refugium-view/src/texts.rs	"A stopwatch identifies a wait measured from a deposit’s confirmation. Different deposits can finish their waits at different times."	1	list
+crates/refugium-view/src/texts.rs	"A value from the kit notes that lets mr check whether a key plate matches a seat in the minted Refugium."	1	list
+crates/refugium-view/src/texts.rs	"Absolute lock"	1	list
+crates/refugium-view/src/texts.rs	"Any cell opens its wallet. Click a cell to open that wallet: its balance, its wait or its date, and what you can do with it. Empty cells open too."	1	list
+crates/refugium-view/src/texts.rs	"Build a transaction that moves confirmed coins to the target epoch shown in the review."	1	list
+crates/refugium-view/src/texts.rs	"Build a transaction that returns coins to the same wallet. The new deposit’s wait starts when it confirms."	1	list
+crates/refugium-view/src/texts.rs	"Close"	1	compared
+crates/refugium-view/src/texts.rs	"Connect to the Bitcoin Core node for this Refugium and wait for it to sync."	1	list
+crates/refugium-view/src/texts.rs	"DEFINITION"	1	token
+crates/refugium-view/src/texts.rs	"Dashboard: home. Every time you open your Refugium you land here. It shows each refuge on one time line, and what needs you next."	1	list
+crates/refugium-view/src/texts.rs	"Enter each available seat check from the kit notes in its own entry. These let mr check the keys against the seats assigned at minting."	1	list
+crates/refugium-view/src/texts.rs	"Enter the mr1 strings from the Refugium plate. If your kit notes include a card digest, enter it in the digest field."	1	list
+crates/refugium-view/src/texts.rs	"Epoch"	1	list
+crates/refugium-view/src/texts.rs	"Esc goes up one level. From an action to its wallet, from a wallet to the dashboard."	1	list
+crates/refugium-view/src/texts.rs	"Finding your way"	1	compared
+crates/refugium-view/src/texts.rs	"How Refugium works. The short tour of Refugium. The Recovery manual and the glossary open from it too."	1	list
+crates/refugium-view/src/texts.rs	"Move forward"	1	list
+crates/refugium-view/src/texts.rs	"Node. Your Bitcoin Core node. The mark at the end of the rail says whether it is synced: amounts and addresses need it."	1	list
+crates/refugium-view/src/texts.rs	"PSBT"	1	token
+crates/refugium-view/src/texts.rs	"Plates. Every plate of your Refugium and when it was last checked. The Recovery manual button is at the top of this page."	1	list
+crates/refugium-view/src/texts.rs	"Receive. Pick a refuge, and Refugium opens the wallet that takes deposits now, with its next address."	1	list
+crates/refugium-view/src/texts.rs	"Recheck balance. Reads this Refugium from your node again. The time of the last read is beside it."	1	list
+crates/refugium-view/src/texts.rs	"Recovery manual"	2	compared
+crates/refugium-view/src/texts.rs	"Refresh the wait"	1	list
+crates/refugium-view/src/texts.rs	"Refuge"	1	list
+crates/refugium-view/src/texts.rs	"Refugium Wallet could not start on this computer."	1	compared
+crates/refugium-view/src/texts.rs	"Relative lock"	1	list
+crates/refugium-view/src/texts.rs	"Review the watch-wallet details and follow the progress in Bitcoin Core. When Watching appears, choose Open your Refugium to see the dashboard."	1	list
+crates/refugium-view/src/texts.rs	"Run Check. Read mr’s result and any warnings. If a seat could not be tied, review the key plates and seat checks before using a receive address."	1	list
+crates/refugium-view/src/texts.rs	"SETTINGS"	1	token
+crates/refugium-view/src/texts.rs	"Seat check"	1	list
+crates/refugium-view/src/texts.rs	"Send"	1	compared
+crates/refugium-view/src/texts.rs	"Send. Sends from this wallet only, the same way: build, save for signing, then back here."	1	list
+crates/refugium-view/src/texts.rs	"Settings. This computer's settings: Help while you learn, and rows for the Recovery manual and the glossary."	1	list
+crates/refugium-view/src/texts.rs	"Signers. Which signer has each wallet's policy registered, as this app recorded it."	1	list
+crates/refugium-view/src/texts.rs	"The path: where you are. All refuges, then the refuge, then the epoch. Click All refuges to go back to the dashboard, or the refuge's name to go back with its row picked out."	1	list
+crates/refugium-view/src/texts.rs	"The wallet in Bitcoin Core that tracks the Refugium’s addresses, balances and transactions."	1	list
+crates/refugium-view/src/texts.rs	"This wallet's actions. Refresh the wait and Move forward each open a screen of two steps: what changes, then save for signing. When you finish, you come back to this wallet."	1	list
+crates/refugium-view/src/texts.rs	"To see why, run mr-gui --diagnostic from a terminal."	1	command
+crates/refugium-view/src/texts.rs	"Try starting it with --software-render."	1	command
+crates/refugium-view/src/texts.rs	"Use a separate entry for each key plate. Keep the mk1 strings engraved on the same plate together."	1	list
+crates/refugium-view/src/texts.rs	"Watch wallet"	1	list
+crates/refugium-view/src/texts.rs	"fontconfig"	1	token
+crates/refugium-view/src/texts.rs	"libX11"	1	token
+crates/refugium-view/src/texts.rs	"libX11-xcb"	1	token
+crates/refugium-view/src/texts.rs	"libXcursor"	1	token
+crates/refugium-view/src/texts.rs	"libXi"	1	token
+crates/refugium-view/src/texts.rs	"libegl1"	1	token
+crates/refugium-view/src/texts.rs	"libfontconfig1"	1	token
+crates/refugium-view/src/texts.rs	"libgl1"	1	token
+crates/refugium-view/src/texts.rs	"libglvnd-egl"	1	command
+crates/refugium-view/src/texts.rs	"libglvnd-glx"	1	command
+crates/refugium-view/src/texts.rs	"libwayland-client"	1	command
+crates/refugium-view/src/texts.rs	"libwayland-client0"	1	command
+crates/refugium-view/src/texts.rs	"libwayland-cursor"	1	command
+crates/refugium-view/src/texts.rs	"libwayland-cursor0"	1	command
+crates/refugium-view/src/texts.rs	"libwayland-egl"	1	command
+crates/refugium-view/src/texts.rs	"libwayland-egl1"	1	command
+crates/refugium-view/src/texts.rs	"libx11-6"	1	token
+crates/refugium-view/src/texts.rs	"libx11-xcb1"	1	token
+crates/refugium-view/src/texts.rs	"libxcb"	1	token
+crates/refugium-view/src/texts.rs	"libxcb-xkb1"	1	command
+crates/refugium-view/src/texts.rs	"libxcursor1"	1	token
+crates/refugium-view/src/texts.rs	"libxi6"	1	token
+crates/refugium-view/src/texts.rs	"libxkbcommon"	1	token
+crates/refugium-view/src/texts.rs	"libxkbcommon-x11"	1	command
+crates/refugium-view/src/texts.rs	"libxkbcommon-x11-0"	1	command
+crates/refugium-view/src/texts.rs	"libxkbcommon0"	1	token
+crates/refugium-view/src/texts.rs	"refuge"	3	token
+crates/refugium-view/src/texts.rs	"{CRASH_HEADLINE}\n\n{}"	1	token
+crates/refugium-view/src/texts.rs	"{START_FAILURE_HEADLINE}\n\n{}"	1	token
+crates/refugium-view/src/variants.rs	" block ("	1	list
+crates/refugium-view/src/variants.rs	" blocks ("	1	list
+crates/refugium-view/src/variants.rs	"-block wait ("	2	command
+crates/refugium-view/src/variants.rs	"Their new wait ends"	1	compared
+crates/refugium-view/src/variants.rs	"at {base}"	1	token
+crates/refugium-view/src/variants.rs	"at {}"	1	token
+crates/refugium-view/src/variants.rs	"on {date}"	1	token
+crates/refugium-view/src/variants.rs	"on {d}"	2	token
+crates/refugium-view/src/variants.rs	"{es} {tail}"	1	token
+crates/refugium-view/src/variants.rs	"{first}{ending}"	1	token
+crates/refugium-view/src/variants.rs	"{head} {conditions}"	1	token
+crates/refugium-view/src/variants.rs	"{}, {a}"	1	token
+crates/refugium-view/src/wallet/actions.rs	"Receive"	6	compared
+crates/refugium-view/src/wallet/actions.rs	"Refresh the wait"	5	compared
+crates/refugium-view/src/wallet/actions.rs	"Send"	3	compared
+crates/refugium-view/src/wallet/label.rs	" or "	1	token
+crates/refugium-view/src/wallet/label.rs	"{bw} or {sw}"	1	token
+crates/refugium-view/src/wallet/label.rs	"{sw} or {bw}"	1	token
+crates/refugium-view/src/wallet/picker.rs	"Deposits"	1	list
+crates/refugium-view/src/wallet/picker.rs	"deposits"	1	token
+crates/refugium-view/src/wallet/picker.rs	"{head}."	3	token
+crates/refugium-view/src/wallet/screen.rs	"+{amount}"	1	token
+crates/refugium-view/src/wallet/screen.rs	"from {d}"	1	token
+crates/refugium-view/src/wallet/screen.rs	"from"	2	token
+crates/refugium-view/src/wallet/screen.rs	"since {d}"	1	token
+crates/refugium-view/src/wallet/screen.rs	"since"	2	token
+crates/refugium-view/src/wallet/screen.rs	"{a} {b}"	1	token
+crates/refugium-view/src/wallet/screen.rs	"{lead} {}"	2	token
+crates/refugium-view/src/wallet/screen.rs	"{t} {}"	1	token
+crates/refugium-view/src/wallet/screen.rs	"{} and {last}"	1	token
+crates/refugium-view/src/wallet/screen.rs	"{}, {a}"	3	token
+crates/refugium-view/src/wallet/texts.rs	"open"	1	token
+crates/refugium-view/src/wallet/texts.rs	"{base} {last}"	1	token
+crates/refugium-view/src/wallet/texts.rs	"{n} confirmations"	1	token
+crates/refugium-view/src/wizard/machine.rs	"<count>"	1	key
+crates/refugium-view/src/wizard/machine.rs	"<n>"	4	key
+crates/refugium-view/src/wizard/machine.rs	"<refusal>"	1	key
+crates/refugium-view/src/wizard/machine.rs	"<step>"	3	key
+crates/refugium-view/src/wizard/step.rs	"2of3-heir"	1	token
+crates/refugium-view/src/wizard/step.rs	"3of5-2heirs"	1	token
+crates/refugium-view/src/wizard/step.rs	"Guided"	1	compared
+crates/refugium-view/src/wizard/step.rs	"owner-heir"	1	command
+crates/refugium-view/src/wizard/step.rs	"{base}-tr"	1	command
+crates/refugium-view/src/wizard/texts.rs	"<n>"	2	key
+crates/refugium-view/src/wizard/texts.rs	"<plate>"	1	key
+crates/refugium-view/src/wizard/texts.rs	"<setup code>"	1	key
+crates/refugium-view/src/wizard/texts.rs	"<step>"	1	key
+crates/refugium-view/src/wizard/texts.rs	"READ-ONLY"	1	id
+crates/refugium-view/src/wizard/texts.rs	"REVISITING"	1	token
+crates/refugium-view/src/wizard/texts.rs	"The SeedHammer has no screen reader, and ms1 plates are unlocked or typed on its touchscreen. A user who needs a screen reader runs every other sitting on the offline computer, whose image carries one, and needs a sighted helper they trust with the seed for ms1 engraving."	1	compared
+crates/refugium-view/src/wizard/texts.rs	"re-engrave plate X (destroy the old one)"	1	command
+crates/refugium-view/src/wizard/texts.rs	"{lead} {PLATE_GUIDANCE_ASK} {SPOILED_PLATE}; {CUSTODY_BROKEN}. {PLATE_GUIDANCE_SITTING}"	1	record
+crates/refugium-view/src/wizard/texts.rs	"§8 step 2"	2	id
+crates/refugium-view/src/wizard/texts.rs	"§8 step 5"	3	id
+crates/refugium-view/src/wizard/texts.rs	"§8 step 6"	5	id
+crates/refugium-view/src/wizard/texts.rs	"§8 step 7"	3	id
+crates/refugium-view/src/wizard/texts.rs	"§8 step 9"	1	id
+crates/refugium-view/src/wizard/view.rs	"Refugium"	1	compared
+crates/refugium-view/src/wizard/view.rs	"mr"	1	token

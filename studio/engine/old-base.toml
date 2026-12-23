@@ -1,0 +1,54 @@
+# The paths of a wallet source from before the split (bc15dcf5). A project whose
+# base commit has no studio-base.toml is opened with these, to look at only.
+# They give paths to the read verbs, never a zone.
+contract = 1
+zone = []
+
+[base]
+id = "refugium"
+name = "Refugium Wallet"
+
+[ui]
+dir = "crates/mr-gui/ui"
+entry = "app.slint"
+art_dir = "crates/mr-gui/ui/studio-art"
+yours_dir = "yours"
+yours_host = "yours/host.slint"
+route_enum = "bridge.slint"
+router = "shell.slint"
+
+[words]
+dirs = ["crates/refugium-view/src", "crates/mr-gui/src"]
+prefer = "crates/mr-gui/src"
+skip_reach = ["test_hooks.rs", "screenshot.rs", "tests.rs"]
+
+[screens]
+route_file = "crates/refugium-view/src/route.rs"
+router_file = "crates/mr-gui/src/shell.rs"
+name_files = [
+    "crates/refugium-view/src/variants.rs",
+    "crates/refugium-view/src/route.rs",
+    "crates/mr-gui/src/shell.rs",
+    "crates/refugium-view/src/create/texts.rs",
+    "crates/refugium-view/src/create/menu/mod.rs",
+    "crates/refugium-view/src/restore/texts.rs",
+]
+
+[commands]
+check = ["cargo", "check", "-q", "--locked", "-p", "mr-gui", "--lib"]
+build = ["cargo", "build", "--release", "--locked", "-p", "mr-gui", "--bin", "mr-gui"]
+binary = "mr-gui"
+
+[funds]
+bridges = []
+guard_callbacks = ["guard", "guard-public", "guard-secret"]
+screens = []
+not_screens = []
+files = []
+
+[check]
+zone_script = "scripts/studio-zone-check.sh"
+
+[crates]
+
+[deps]

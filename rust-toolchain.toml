@@ -1,0 +1,6 @@
+# Rust is pinned exactly to 1.92.0 (slint 1.18.1's rust-version is "1.92").
+[toolchain]
+channel = "1.92.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
+targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-gnu"]

@@ -1,0 +1,1111 @@
+// The Studio window: the list of screens on the left, what is selected in the
+// app on the right. The app itself runs in its own window.
+import { Button, ComboBox, LineEdit, TextEdit, ScrollView, CheckBox, VerticalBox, Palette } from "std-widgets.slint";
+import { PiecePreview } from "pieces.slint";
+
+export struct ScreenRow { id: string, title: string, kind: string, ways: string, none: bool, current: bool }
+export struct WayRow { on: string, control: string, how: string, address: string }
+export struct LineRow { text: string, address: string, small: string }
+// One line of "Needs a decision", with the buttons it has.
+export struct NeedRow { text: string, path: string, address: string, keep: bool, back: bool, core: bool }
+export struct TextRow { id: string, words: string, when: string, place: string, program: bool, places: [LineRow], count: int, unsure: bool, values: string }
+// One name in the line of parts around the selected one.
+export struct Crumb { text: string, address: string, current: bool }
+export struct ArtRow { id: string, name: string, thumb: image, older: bool, group: string, picked: bool }
+// One of the app's pieces in the Add tab; `first` starts its group.
+export struct PieceRow { id: string, name: string, about: string, group: string, first: bool }
+export struct VersionRow { name: string, when: string, current: bool, built: bool }
+
+export global Ink {
+    out property <color> ground: #14181f;
+    out property <color> panel: #1c222c;
+    out property <color> raised: #27303d;
+    out property <color> line: #384356;
+    out property <color> text: #eef2f7;
+    out property <color> soft: #a9b6c8;
+    out property <color> blue: #6fb7ff;
+    out property <color> amber: #ffb454;
+    out property <color> green: #7fd99a;
+}
+
+export global Studio {
+    // Top
+    in property <string> status: "Starting…";
+    in property <bool> bad;
+    // What happened to the project as it was opened: it stands until the next
+    // action, whole.
+    in property <string> news;
+    in property <bool> news-bad;
+    // Why the greyed button under the pointer is grey; shown in place of the status.
+    in-out property <string> hint;
+    public pure function wait() -> string { self.busy ? "Studio is busy. Wait for the line at the top." : "" }
+    in property <bool> busy;
+    // The question asked before a write (SP-4.2). `ask-why` heads the box for
+    // the reason and is empty where there is no box.
+    in-out property <bool> asking;
+    in property <string> ask-title;
+    in property <string> ask-text;
+    in property <string> ask-why;
+    in property <string> ask-make;
+    in property <string> ask-cancel;
+    in-out property <string> reason;
+    // Why the reason does not do yet; empty when it does.
+    pure callback why-not(string) -> string;
+    callback ask-made();
+    callback ask-cancelled();
+    // Review
+    in property <[NeedRow]> needs;
+    in property <[LineRow]> overrides;
+    in property <[LineRow]> orders;
+    // Review has had its first answer.
+    in property <bool> review-read;
+    callback review-opened();
+    callback keep(string);
+    // The second says the line is about the core: it is asked first.
+    callback put-back(string, bool);
+    in property <bool> can-promote;
+    callback promote-screen();
+    in property <string> project;
+    in property <bool> edit-mode: true;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <string> undo-label;
+    in property <string> redo-label;
+    callback undo();
+    callback redo();
+    callback set-mode(bool);
+    callback look(string, string);
+    callback restart-app();
+    // Screens
+    in property <[ScreenRow]> screens;
+    in property <int> current-screen;
+    in-out property <string> search;
+    callback go(string);
+    callback searched(string);
+    callback find();
+    callback crumb(string);
+    in property <[Crumb]> trail;
+    // This screen
+    in property <string> screen-title;
+    in property <[WayRow]> ways;
+    in property <string> screen-instead;
+    in property <bool> screen-empty;
+    in-out property <string> screen-note;
+    callback save-screen-note(string);
+    callback go-way(string);
+    // Selected part
+    in property <bool> has-part;
+    in property <string> part-title;
+    in property <string> part-place;
+    in property <string> part-order;
+    in property <bool> part-hidden;
+    in property <string> part-warning;
+    in property <string> part-holds;
+    // Counts up when Ctrl+W asks for the first Words box.
+    in-out property <int> words-ping;
+    in property <string> part-shared;
+    callback hide();
+    callback show(string);
+    callback earlier();
+    callback later();
+    in property <[TextRow]> texts;
+    in property <string> unknown;
+    callback set-text(string, string, bool);
+    // An input field's placeholder.
+    in property <bool> has-placeholder;
+    in property <[TextRow]> placeholders;
+    in property <string> placeholder-says;
+    in property <string> placeholder-shared;
+    in property <bool> placeholder-add;
+    in-out property <string> placeholder-new;
+    callback add-placeholder(string, bool);
+    in property <bool> has-style;
+    in property <string> style-shared;
+    // What to know about where a new look shows, and whether "Change the look"
+    // changes it everywhere (an original screen's shared look).
+    in property <string> style-note;
+    in property <bool> style-all;
+    in-out property <string> style-size;
+    in-out property <int> style-weight;
+    in-out property <int> style-color;
+    in-out property <string> style-hex;
+    in-out property <int> style-align;
+    in property <string> style-now;
+    in property <[string]> colors;
+    in property <[string]> art-colors;
+    callback step(string);
+    callback set-style(string, int, int, string, int, bool);
+    in property <bool> has-button;
+    in property <string> button-does;
+    in property <[string]> targets;
+    in-out property <int> target;
+    callback wire(int);
+    in property <bool> has-art;
+    in property <string> art-kind;
+    in-out property <string> art-width;
+    in-out property <int> art-align;
+    in-out property <int> art-color;
+    in-out property <string> art-hex;
+    in property <bool> art-aligns;
+    in property <bool> art-own;
+    in property <bool> art-free;
+    callback set-art(string, int, int, string);
+    callback nudge(float, float);
+    callback remove-art();
+    in-out property <string> part-note;
+    callback save-part-note(string);
+    in property <[LineRow]> part-flags;
+    // Your screens: a part of one can be deleted and pieces go next to it.
+    in property <bool> part-yours;
+    // Why not, when it cannot (an original screen, or not a part of the screen).
+    in property <string> part-why-not;
+    callback delete-part();
+    in property <bool> screen-yours;
+    in property <string> screen-why-not;
+    in-out property <string> screen-name;
+    callback rename-screen(string);
+    callback delete-screen();
+    in-out property <string> new-name;
+    // What a new screen starts from: 0 blank, then the templates.
+    in-out property <int> new-from;
+    callback new-screen(string, int);
+    // Copy the screen on show into Your screens ("" names it "<title> copy").
+    in-out property <string> copy-name;
+    callback copy-screen(string);
+    // Where a copy came from, and what it changes when it is redesigned.
+    in property <string> copy-of;
+    // The parts of a copy that are not as the wallet shows them.
+    in property <string> copy-unlike;
+    in property <[PieceRow]> pieces;
+    in-out property <string> piece;
+    // 0 before the selected part, 1 after it, 2 inside it.
+    callback add-piece(int);
+    // Art
+    in property <[string]> groups;
+    in-out property <int> group;
+    in-out property <bool> designs;
+    in-out property <bool> older;
+    in property <int> older-count;
+    in property <[ArtRow]> art;
+    in property <string> art-picked;
+    callback filter-art(int, bool, bool);
+    callback pick-art(string);
+    callback art-in(bool);
+    callback art-replace();
+    callback art-behind();
+    callback open-design(string);
+    callback drag-moved(string, length, length);
+    callback drag-ended(string, length, length);
+    in property <bool> dragging;
+    in property <string> mine;
+    // Review
+    in property <[LineRow]> flags;
+    in property <[LineRow]> hidden;
+    in property <[LineRow]> notes;
+    in property <[LineRow]> edits;
+    callback go-part(string);
+    // Handing over: the to-do list and work orders.
+    in property <bool> tried;
+    in property <string> tried-text;
+    in property <string> export-text;
+    in property <bool> exporting;
+    callback export-todo(string);
+    callback export-work-order(string);
+    // Versions
+    in property <[VersionRow]> versions;
+    in property <string> compare-text;
+    in property <string> build-text;
+    callback save-version(string);
+    callback load-version(string);
+    callback compare-version(string);
+    callback build-version(string);
+    callback start-build(string);
+    in-out property <int> tab;
+}
+
+component Words inherits Text {
+    color: Ink.text;
+    font-size: 14px;
+    wrap: word-wrap;
+}
+component Soft inherits Words {
+    color: Ink.soft;
+    font-size: 13px;
+}
+component Head inherits Words {
+    font-size: 15px;
+    font-weight: 700;
+}
+component Card inherits Rectangle {
+    in property <string> title;
+    background: Ink.panel;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Ink.line;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        if root.title != "": Head { text: root.title; }
+        @children
+    }
+}
+component Row inherits HorizontalLayout {
+    spacing: 8px;
+    alignment: start;
+}
+// A button that says why it is grey: the pointer on it, or a click, shows it at
+// the top.
+component Act inherits HorizontalLayout {
+    in property <string> text;
+    // Empty when it can be pressed.
+    in property <string> why;
+    in property <bool> primary;
+    callback clicked();
+    Rectangle {
+        property <string> said: (t.has-hover || t.pressed) && root.why != "" && !Studio.busy ? "Grey: " + root.why : "";
+        changed said => { Studio.hint = self.said; }
+        HorizontalLayout {
+            Button {
+                text: root.text;
+                primary: root.primary;
+                enabled: root.why == "";
+                clicked => { root.clicked(); }
+            }
+        }
+        t := TouchArea { enabled: root.why != ""; mouse-cursor: help; }
+    }
+}
+
+component Tab inherits Rectangle {
+    in property <string> label;
+    in property <int> index;
+    property <bool> on: Studio.tab == root.index;
+    height: 36px;
+    horizontal-stretch: 1;
+    background: root.on ? Ink.raised : t.has-hover ? Ink.panel : transparent;
+    border-radius: 6px;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selected: root.on;
+    accessible-action-default => { Studio.tab = root.index; }
+    forward-focus: f;
+    f := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { Studio.tab = root.index; return accept; }
+            reject
+        }
+    }
+    t := TouchArea { clicked => { Studio.tab = root.index; } }
+    Text {
+        text: root.label;
+        color: root.on ? Ink.text : Ink.soft;
+        font-size: 14px;
+        font-weight: root.on ? 700 : 400;
+    }
+    if f.has-focus: Rectangle { border-width: 2px; border-color: Ink.blue; border-radius: 6px; }
+}
+
+// A shorter list never stays scrolled past its end.
+component Scroller inherits ScrollView {
+    changed content-height => {
+        if (self.content-y < min(0px, self.height - self.content-height)) {
+            self.content-y = min(0px, self.height - self.content-height);
+        }
+    }
+}
+
+component ScreenLine inherits Rectangle {
+    in property <ScreenRow> item;
+    property <bool> screen: item.kind != "head" && item.kind != "hint";
+    height: 44px;
+    background: item.current ? #24486e : root.screen && (t.has-hover || f.has-focus) ? Ink.raised : transparent;
+    border-radius: 6px;
+    accessible-role: list-item;
+    accessible-label: item.title;
+    accessible-action-default => { if (root.screen) { Studio.go(item.id); } }
+    f := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { Studio.go(item.id); return accept; }
+            reject
+        }
+    }
+    t := TouchArea { enabled: root.screen; clicked => { Studio.go(item.id); } }
+    if item.kind == "head": Text { x: 4px; text: item.title; color: Ink.blue; font-size: 14px; font-weight: 700; vertical-alignment: bottom; height: parent.height - 6px; }
+    if item.kind == "hint": Text { x: 8px; width: parent.width - 16px; text: item.title; color: Ink.soft; font-size: 12px; wrap: word-wrap; vertical-alignment: center; }
+    if root.screen: VerticalLayout {
+        padding-left: item.kind == "main" ? 8px : 22px;
+        padding-right: 8px;
+        alignment: center;
+        spacing: 1px;
+        Text { text: item.title; color: item.kind == "old" ? Ink.soft : Ink.text; font-size: 13px; overflow: elide; }
+        Text { text: item.ways; color: item.none ? Ink.amber : Ink.soft; font-size: 12px; overflow: elide; }
+    }
+}
+
+component Thumb inherits Rectangle {
+    in property <ArtRow> item;
+    width: 128px;
+    height: 124px;
+    background: item.picked ? #24486e : t.has-hover || f.has-focus ? Ink.raised : Ink.panel;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: item.picked ? Ink.blue : Ink.line;
+    accessible-role: list-item;
+    accessible-label: item.name;
+    accessible-action-default => { Studio.pick-art(item.id); }
+    property <bool> far: false;
+    f := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { Studio.pick-art(item.id); return accept; }
+            reject
+        }
+    }
+    VerticalLayout {
+        padding: 6px;
+        spacing: 4px;
+        Rectangle {
+            background: #3b4759;
+            border-radius: 4px;
+            height: 84px;
+            Image { source: item.thumb; width: 100%; height: 100%; image-fit: contain; }
+        }
+        Text { text: item.name; color: Ink.text; font-size: 12px; overflow: elide; horizontal-alignment: center; }
+    }
+    t := TouchArea {
+        mouse-cursor: self.pressed && root.far ? grabbing : pointer;
+        clicked => {
+            if (!root.far) { Studio.pick-art(item.id); }
+        }
+        moved => {
+            if (self.pressed && (root.far || abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px)) {
+                root.far = true;
+                Studio.drag-moved(item.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.far = false; }
+            if (e.kind == PointerEventKind.up && root.far) {
+                Studio.drag-ended(item.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+component TextCard inherits Card {
+    in property <TextRow> item;
+    in property <bool> first: false;
+    in property <int> ping: Studio.words-ping;
+    changed ping => { if (root.first) { edit.focus(); } }
+    if item.when != "": Soft { text: "Shows " + item.when; }
+    edit := TextEdit {
+        height: 76px;
+        text: item.words;
+        wrap: word-wrap;
+        enabled: !Studio.busy;
+    }
+    if item.values != "": Soft { text: "The app fills in " + item.values + ". Keep it in the text."; }
+    property <string> why: Studio.busy ? Studio.wait() : edit.text == item.words ? "type other words in the box first." : "";
+    if item.unsure: Soft {
+        text: "Studio cannot tell which of these places shows here. Choose one, or change them all:";
+        color: Ink.amber;
+    }
+    if item.unsure: VerticalLayout {
+        spacing: 6px;
+        for p in item.places: HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout { alignment: center; Act { text: "Change this one"; why: root.why; clicked => { Studio.set-text(p.address, edit.text, false); } } }
+            VerticalLayout { horizontal-stretch: 1; alignment: center; Soft { text: p.text; } }
+        }
+    }
+    Row {
+        if !item.unsure: Act {
+            text: item.count > 0 ? "Change it here" : "Change the words";
+            why: root.why;
+            clicked => { Studio.set-text(item.id, edit.text, false); }
+        }
+        if item.count > 0: Act {
+            text: item.unsure ? "Change them all (" + item.count + " places)" : "Change it everywhere (" + (item.count + 1) + " places)";
+            why: root.why;
+            clicked => { Studio.set-text(item.id, edit.text, true); }
+        }
+    }
+    Soft { text: (item.unsure ? "" : item.place) + (item.program ? "\nSet by the program: the app restarts after a change (some seconds)." : ""); }
+    if item.count > 0 && !item.unsure: VerticalLayout {
+        Soft { text: "The same words are also in:"; }
+        for p in item.places: Soft { text: p.text; }
+    }
+}
+
+component CrumbLine inherits Rectangle {
+    in property <Crumb> item;
+    preferred-width: name.preferred-width + 12px;
+    min-width: min(name.preferred-width + 12px, 46px);
+    height: 28px;
+    border-radius: 5px;
+    background: item.current ? #24486e : t.has-hover || f.has-focus ? Ink.raised : Ink.ground;
+    accessible-role: button;
+    accessible-label: item.text;
+    accessible-action-default => { Studio.crumb(item.address); }
+    f := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { Studio.crumb(item.address); return accept; }
+            reject
+        }
+    }
+    t := TouchArea {
+        mouse-cursor: pointer;
+        property <string> said: self.has-hover ? (item.text == "…" ? "One part further out" : item.text) : "";
+        changed said => { Studio.hint = self.said; }
+        clicked => { Studio.crumb(item.address); }
+    }
+    name := Text { x: 6px; width: parent.width - 12px; height: 100%; text: item.text; color: item.current ? Ink.text : Ink.soft; font-size: 13px; vertical-alignment: center; overflow: elide; }
+}
+
+component Lines inherits VerticalLayout {
+    in property <[LineRow]> rows;
+    in property <string> empty;
+    in property <string> action;
+    // The width there is for a line.
+    in property <length> room;
+    callback chosen(string);
+    callback acted(string);
+    spacing: 6px;
+    if rows.length == 0: Soft { text: root.empty; }
+    for r in root.rows: HorizontalLayout {
+        spacing: 8px;
+        // A set width: the height of words that wrap is worked out from it.
+        // A click on a line selects its part.
+        TouchArea {
+            width: root.room - (r.address != "" ? 90px : 0px) - (root.action != "" ? 80px : 0px);
+            enabled: r.address != "";
+            clicked => { root.chosen(r.address); }
+            VerticalLayout {
+                alignment: center;
+                Words { text: r.text; }
+                if r.small != "": Soft { text: r.small; }
+            }
+        }
+        if r.address != "": VerticalLayout { alignment: center; Button { text: "Go to it"; clicked => { root.chosen(r.address); } } }
+        if root.action != "" : VerticalLayout { alignment: center; Act { text: root.action; why: Studio.wait(); clicked => { root.acted(r.address); } } }
+    }
+}
+
+component PartTab inherits Scroller {
+    VerticalLayout {
+        alignment: start;
+        padding: 10px;
+        padding-right: 18px;
+        spacing: 10px;
+        if !Studio.has-part: Card {
+            title: "Nothing is selected";
+            Words { text: "Click any part of the app: it gets an orange frame and shows up here. Click the same place again to go one part deeper; hold Alt and click to go one part out. Alt+Down goes into this screen."; }
+            Row { Button { text: "Select the whole screen"; clicked => { Studio.crumb(""); } } }
+        }
+        if Studio.has-part: Card {
+            title: Studio.part-title;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 2px;
+                for c[i] in Studio.trail: HorizontalLayout {
+                    spacing: 2px;
+                    if i > 0: Text { text: "›"; color: Ink.soft; vertical-alignment: center; }
+                    CrumbLine { item: c; }
+                }
+            }
+            Soft { text: Studio.part-place + (Studio.part-order == "" ? "" : "\nNumber " + Studio.part-order); }
+            if Studio.part-shared != "": Soft { text: Studio.part-shared + "."; color: Ink.amber; }
+            Row {
+                Button { text: "Part around it"; clicked => { Studio.step("Left"); } }
+                Button { text: "Part inside it"; clicked => { Studio.step("Right"); } }
+                Button { text: "Previous"; clicked => { Studio.step("Up"); } }
+                Button { text: "Next"; clicked => { Studio.step("Down"); } }
+            }
+            Row {
+                if !Studio.part-hidden: Act { text: "Hide"; why: Studio.wait(); clicked => { Studio.hide(); } }
+                if Studio.part-hidden: Act { text: "Show"; why: Studio.wait(); clicked => { Studio.show(""); } }
+                Act { text: "Move earlier"; why: Studio.busy ? Studio.wait() : Studio.part-order == "" ? "this part is not in a row or a column, so it has no place to change." : ""; clicked => { Studio.earlier(); } }
+                Act { text: "Move later"; why: Studio.busy ? Studio.wait() : Studio.part-order == "" ? "this part is not in a row or a column, so it has no place to change." : ""; clicked => { Studio.later(); } }
+                Act { text: "Delete"; why: Studio.busy ? Studio.wait() : Studio.part-why-not; clicked => { Studio.delete-part(); } }
+            }
+            if Studio.part-why-not != "": Soft { text: Studio.part-why-not; }
+            if !Studio.screen-yours && Studio.screen-why-not != "": Row { Act { text: "Make a copy to change its parts"; why: Studio.wait(); clicked => { Studio.copy-screen(""); } } }
+            if Studio.part-yours: Soft { text: "To add a piece next to this part, open the Add tab (Ctrl+6)."; }
+            if Studio.part-warning != "": Soft { text: "This text is a warning or a refusal (" + Studio.part-warning + "). Hiding or rewording it is allowed and gets a flag."; color: Ink.amber; }
+            if Studio.part-holds != "": Soft { text: Studio.part-holds; color: Ink.amber; }
+            for f in Studio.part-flags: VerticalLayout {
+                Soft { text: "Flag: " + f.text; color: Ink.amber; }
+                if f.small != "": Soft { text: f.small; font-size: 11px; }
+            }
+        }
+        if Studio.has-part && (Studio.texts.length > 0 || Studio.unknown != ""): Card {
+            title: "Words";
+            for t[i] in Studio.texts: TextCard { item: t; first: i == 0; background: Ink.ground; }
+            if Studio.unknown != "": Soft { text: "Not editable here (Studio did not find these words in the source: they are put together by the program or come from data):\n" + Studio.unknown; }
+        }
+        if Studio.has-part && Studio.has-placeholder: Card {
+            title: "Placeholder (the grey words in the empty field)";
+            if Studio.placeholder-shared != "": Soft { text: "It is kept in a shared part. " + Studio.placeholder-shared + "."; color: Ink.amber; }
+            for t in Studio.placeholders: TextCard { item: t; background: Ink.ground; }
+            if Studio.placeholder-says != "": Words { text: Studio.placeholder-says; }
+            if Studio.placeholder-add: HorizontalLayout {
+                spacing: 8px;
+                LineEdit { horizontal-stretch: 1; text <=> Studio.placeholder-new; enabled: !Studio.busy; }
+                Act {
+                    text: Studio.placeholder-shared == "" ? "Add it here" : "Add it everywhere";
+                    why: Studio.busy ? Studio.wait() : Studio.placeholder-new == "" ? "type the words in the box first." : "";
+                    clicked => { Studio.add-placeholder(Studio.placeholder-new, Studio.placeholder-shared != ""); }
+                }
+            }
+        }
+        if Studio.has-part && Studio.has-style: Card {
+            title: "How the words look";
+            Soft { text: Studio.style-now; }
+            if Studio.style-note != "": Soft { text: Studio.style-note; color: Studio.style-all ? Ink.amber : Ink.soft; }
+            Row {
+                VerticalLayout { alignment: center; Words { text: "Size"; } }
+                size := LineEdit { width: 70px; text <=> Studio.style-size; placeholder-text: "as is"; }
+                VerticalLayout { alignment: center; Words { text: "Weight"; } }
+                ComboBox { width: 130px; model: ["as is", "Light", "Normal", "Medium", "Semi-bold", "Bold"]; current-index <=> Studio.style-weight; }
+                VerticalLayout { alignment: center; Words { text: "Line up"; } }
+                ComboBox { width: 100px; model: ["as is", "left", "center", "right"]; current-index <=> Studio.style-align; }
+            }
+            Row {
+                VerticalLayout { alignment: center; Words { text: "Colour"; } }
+                ComboBox { width: 150px; model: Studio.colors; current-index <=> Studio.style-color; }
+                VerticalLayout { alignment: center; Words { text: "or number"; } }
+                LineEdit { width: 110px; text <=> Studio.style-hex; accessible-label: "Colour number"; }
+            }
+            Row {
+                Act {
+                    text: Studio.style-all ? "Change it everywhere" : "Change the look";
+                    why: Studio.wait();
+                    clicked => { Studio.set-style(Studio.style-size, Studio.style-weight, Studio.style-color, Studio.style-hex, Studio.style-align, Studio.style-all && Studio.style-shared != ""); }
+                }
+            }
+        }
+        if Studio.has-part && Studio.has-button: Card {
+            title: "What the button does";
+            Words { text: Studio.button-does; }
+            HorizontalLayout {
+                spacing: 8px;
+                // Home and End go to the first and the last screen in the list.
+                FocusScope {
+                    horizontal-stretch: 1;
+                    focus-on-click: false;
+                    focus-on-tab-navigation: false;
+                    key-pressed(e) => {
+                        if (e.text == Key.Home && Studio.targets.length > 0) {
+                            Studio.target = 0;
+                            return accept;
+                        }
+                        if (e.text == Key.End && Studio.targets.length > 0) {
+                            Studio.target = Studio.targets.length - 1;
+                            return accept;
+                        }
+                        reject
+                    }
+                    HorizontalLayout { ComboBox { model: Studio.targets; current-index <=> Studio.target; } }
+                }
+                Act { text: "Make it open this"; why: Studio.busy ? Studio.wait() : Studio.target <= 0 ? "choose another screen in the list first." : ""; clicked => { Studio.wire(Studio.target); } }
+            }
+        }
+        if Studio.has-part && Studio.has-art: Card {
+            title: Studio.art-kind;
+            if Studio.art-own || Studio.art-width != "": Row {
+                VerticalLayout { alignment: center; Words { text: "Width"; } }
+                LineEdit { width: 80px; text <=> Studio.art-width; }
+                if Studio.art-aligns: VerticalLayout { alignment: center; Words { text: "Place"; } }
+                if Studio.art-aligns: ComboBox { width: 100px; model: ["left", "center", "right"]; current-index <=> Studio.art-align; }
+            }
+            Row {
+                VerticalLayout { alignment: center; Words { text: "Colour"; } }
+                ComboBox { width: 150px; model: Studio.art-colors; current-index <=> Studio.art-color; }
+                VerticalLayout { alignment: center; Words { text: "or number"; } }
+                LineEdit { width: 110px; text <=> Studio.art-hex; accessible-label: "Colour number"; }
+            }
+            Row {
+                Act { text: "Change the art"; why: Studio.wait(); clicked => { Studio.set-art(Studio.art-width, Studio.art-align, Studio.art-color, Studio.art-hex); } }
+                Act { text: Studio.art-own ? "Take it away" : "Hide it"; why: Studio.wait(); clicked => { Studio.remove-art(); } }
+            }
+            if Studio.art-free: Row {
+                VerticalLayout { alignment: center; Words { text: "Move"; } }
+                Act { text: "←"; why: Studio.wait(); clicked => { Studio.nudge(-10, 0); } }
+                Act { text: "→"; why: Studio.wait(); clicked => { Studio.nudge(10, 0); } }
+                Act { text: "↑"; why: Studio.wait(); clicked => { Studio.nudge(0, -10); } }
+                Act { text: "↓"; why: Studio.wait(); clicked => { Studio.nudge(0, 10); } }
+            }
+        }
+        if Studio.has-part: Card {
+            title: "Note on this part";
+            TextEdit { height: 60px; text <=> Studio.part-note; wrap: word-wrap; }
+            Row { Act { text: "Save the note"; why: Studio.wait(); clicked => { Studio.save-part-note(Studio.part-note); } } }
+        }
+    }
+}
+
+component ArtTab inherits VerticalLayout {
+    padding: 10px;
+    spacing: 8px;
+    property <string> put-why: Studio.busy ? Studio.wait()
+        : Studio.art-picked == "" ? "click one of the pictures above first."
+        : !Studio.has-part ? "click a part of the app first, to say where." : "";
+    HorizontalLayout {
+        spacing: 8px;
+        ComboBox { width: 210px; model: Studio.groups; current-index <=> Studio.group; selected => { Studio.filter-art(Studio.group, Studio.designs, Studio.older); } }
+        CheckBox { text: "Old designs (to look at)"; checked <=> Studio.designs; toggled => { Studio.group = 0; Studio.filter-art(0, Studio.designs, Studio.older); } }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    Soft {
+        text: Studio.designs
+            ? "Click an old design to open it as a picture beside the app."
+            : "Drag a picture onto the app and let go where you want it. Or click a picture, click a part of the app, and press a button below.";
+    }
+    sv := Scroller {
+        vertical-stretch: 1;
+        property <int> columns: max(1, floor((self.width - 20px) / 136px));
+        VerticalLayout {
+            alignment: start;
+            padding-right: 14px;
+            spacing: 8px;
+            Rectangle {
+                height: ceil(Studio.art.length / sv.columns) * 132px;
+                for a[i] in Studio.art: Thumb {
+                    item: a;
+                    x: mod(i, sv.columns) * 136px;
+                    y: floor(i / sv.columns) * 132px;
+                }
+            }
+            if Studio.older-count > 0: Row {
+                Button {
+                    text: (Studio.older ? "▾ Put the older ones away (" : "▸ Older (") + Studio.older-count + ")";
+                    clicked => { Studio.older = !Studio.older; Studio.filter-art(Studio.group, Studio.designs, Studio.older); }
+                }
+            }
+            Soft { text: "Your own files: put SVG, PNG or JPEG files in " + Studio.mine + " and choose the group again."; }
+        }
+    }
+    if !Studio.designs: VerticalLayout {
+        spacing: 6px;
+        Words { text: Studio.art-picked == "" ? "No picture is chosen." : "Chosen: " + Studio.art-picked + (Studio.has-part ? ".  Place: " + Studio.part-title : ".  Click a part of the app to say where."); overflow: elide; wrap: no-wrap; }
+        if Studio.has-part && Studio.art-picked == "": Soft { text: "Selected in the app: " + Studio.part-title; }
+        Soft {
+            text: root.put-why != "" ? "Grey now: " + root.put-why : !Studio.has-art ? "“Replace the picture” is grey: the selected part is not a picture. Click a picture in the app." : "";
+            visible: self.text != "";
+        }
+        Row {
+            Act { text: "Put it before"; why: root.put-why; clicked => { Studio.art-in(true); } }
+            Act { text: "Put it after"; why: root.put-why; clicked => { Studio.art-in(false); } }
+            Act { text: "Replace the picture"; why: root.put-why != "" ? root.put-why : Studio.has-art ? "" : "the selected part is not a picture. Click a picture in the app."; clicked => { Studio.art-replace(); } }
+            Act { text: "Use as background"; why: root.put-why; clicked => { Studio.art-behind(); } }
+        }
+    }
+}
+
+component AddTab inherits VerticalLayout {
+    padding: 10px;
+    spacing: 8px;
+    Card {
+        title: "Put a piece on a screen of yours";
+        Soft { text: "Click a part of one of Your screens in the app, choose a piece below, then say where it goes. Its words and look change under Part, as any part's do."; }
+        if Studio.part-why-not != "": Soft { text: Studio.part-why-not; color: Ink.amber; }
+        if !Studio.has-part: Soft { text: "Nothing is selected yet."; color: Ink.amber; }
+        Row {
+            Act { text: "Put it before"; why: Studio.busy ? Studio.wait() : Studio.piece == "" ? "choose a piece first." : !Studio.has-part ? "select a part first." : Studio.part-why-not; clicked => { Studio.add-piece(0); } }
+            Act { text: "Put it after"; primary: true; why: Studio.busy ? Studio.wait() : Studio.piece == "" ? "choose a piece first." : !Studio.has-part ? "select a part first." : Studio.part-why-not; clicked => { Studio.add-piece(1); } }
+            Act { text: "Put it inside"; why: Studio.busy ? Studio.wait() : Studio.piece == "" ? "choose a piece first." : !Studio.has-part ? "select a part first." : Studio.part-why-not; clicked => { Studio.add-piece(2); } }
+        }
+    }
+    Scroller {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            padding-right: 18px;
+            spacing: 6px;
+            for p in Studio.pieces: VerticalLayout {
+                spacing: 6px;
+                if p.first: Head { text: p.group; }
+                Rectangle {
+                    background: Studio.piece == p.id ? #24486e : pt.has-hover || pf.has-focus ? Ink.raised : Ink.panel;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Studio.piece == p.id ? Ink.blue : Ink.line;
+                    accessible-role: list-item;
+                    accessible-label: p.name;
+                    accessible-item-selected: Studio.piece == p.id;
+                    accessible-action-default => { Studio.piece = p.id; }
+                    pf := FocusScope {
+                        key-pressed(e) => {
+                            if (e.text == " " || e.text == Key.Return) { Studio.piece = p.id; return accept; }
+                            reject
+                        }
+                    }
+                    pt := TouchArea { clicked => { Studio.piece = p.id; } }
+                    HorizontalLayout {
+                        padding: 6px;
+                        spacing: 10px;
+                        PiecePreview { id: p.id; width: 300px; }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Words { text: p.name; font-weight: 700; }
+                            Soft { text: p.about; }
+                        }
+                    }
+                }
+            }
+            Card {
+                title: "Art";
+                Soft { text: "Pictures from the art library go on a screen of yours from the Art tab, as on any screen."; }
+                Row { Button { text: "Open the Art tab"; clicked => { Studio.tab = 1; } } }
+            }
+        }
+    }
+}
+
+component ScreenTab inherits Scroller {
+    VerticalLayout {
+        alignment: start;
+        padding: 10px;
+        padding-right: 18px;
+        spacing: 10px;
+        Card {
+            title: Studio.screen-title;
+            if Studio.screen-empty: Words { text: "Nothing to show in Studio: this page is not built yet, and the app shows a line that says so."; }
+            if Studio.ways.length == 0 && Studio.screen-instead != "": Words { text: "No way in: " + Studio.screen-instead + "."; color: Ink.amber; }
+            if Studio.ways.length == 0 && Studio.screen-instead == "": Words { text: "No way in: no button in the app was found that opens this. (A dialog can still be opened by the program itself.)"; color: Ink.amber; }
+            if Studio.ways.length > 0: Soft { text: "How to get here:"; }
+            for w in Studio.ways: HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Words { text: w.on + ": " + w.control; }
+                    Soft { text: w.how; }
+                }
+                if w.address != "": VerticalLayout { alignment: center; Button { text: "Go to it"; clicked => { Studio.go-way(w.address); } } }
+            }
+        }
+        if Studio.screen-yours: Card {
+            title: "Your screen";
+            Soft { text: "Made in Studio. Its name shows in the list and as its title; renaming keeps its buttons wired."; }
+            HorizontalLayout {
+                spacing: 8px;
+                LineEdit { horizontal-stretch: 1; text <=> Studio.screen-name; enabled: !Studio.busy; accepted => { Studio.rename-screen(Studio.screen-name); } }
+                Act { text: "Rename"; why: Studio.busy ? Studio.wait() : Studio.screen-name == "" ? "type the new name in the box first." : ""; clicked => { Studio.rename-screen(Studio.screen-name); } }
+            }
+            Row { Act { text: "Delete this screen"; why: Studio.wait(); clicked => { Studio.delete-screen(); } } }
+            Soft { text: "Buttons that open it then do nothing, and each gets a flag under Review. Undo brings it all back."; }
+            if Studio.can-promote: Row { Act { text: "Put it in the app's own screens"; why: Studio.wait(); clicked => { Studio.promote-screen(); } } }
+        }
+        if Studio.screen-yours && Studio.copy-of != "": Card {
+            title: "A copy";
+            Words { text: Studio.copy-of; }
+            if Studio.copy-unlike != "": Words { text: Studio.copy-unlike; }
+        }
+        if !Studio.screen-yours && Studio.screen-why-not != "": Card {
+            title: "Original screen";
+            Words { text: Studio.screen-why-not; }
+            Row { Act { text: "Make a copy to change its parts"; why: Studio.wait(); clicked => { Studio.copy-screen(""); } } }
+        }
+        Card {
+            title: "Make a copy";
+            Soft { text: "A copy goes under Your screens. It looks like this screen as it shows now, and nothing on it calls the wallet's code: its buttons do nothing until you wire them, its fields hold nothing, and words the program puts in become fixed words."; }
+            HorizontalLayout {
+                spacing: 8px;
+                LineEdit { horizontal-stretch: 1; placeholder-text: "Name of the copy (or leave it empty)"; text <=> Studio.copy-name; enabled: !Studio.busy; accepted => { Studio.copy-screen(Studio.copy-name); } }
+                Act { text: "Make a copy"; why: Studio.wait(); clicked => { Studio.copy-screen(Studio.copy-name); } }
+            }
+        }
+        Card {
+            title: "Note on this screen";
+            TextEdit { height: 70px; text <=> Studio.screen-note; wrap: word-wrap; }
+            Row { Act { text: "Save the note"; why: Studio.wait(); clicked => { Studio.save-screen-note(Studio.screen-note); } } }
+        }
+    }
+}
+
+component ReviewTab inherits Scroller {
+    property <length> room: self.width - 28px - 24px;
+    init => { Studio.review-opened(); }
+    VerticalLayout {
+        alignment: start;
+        padding: 10px;
+        padding-right: 18px;
+        spacing: 10px;
+        Card {
+            title: "Needs a decision";
+            if !Studio.review-read: Words { text: "Working..."; color: Ink.blue; }
+            for r in Studio.needs: VerticalLayout {
+                spacing: 4px;
+                Words { width: root.room; text: r.text; }
+                if r.keep || r.back: Row {
+                    if r.keep: Act { text: "Keep it"; why: Studio.wait(); clicked => { Studio.keep(r.path); } }
+                    if r.back: Act { text: "Put it back"; why: Studio.wait(); clicked => { Studio.put-back(r.path, r.core); } }
+                    if r.address != "": Button { text: "Go to it"; clicked => { Studio.go-part(r.address); } }
+                }
+            }
+        }
+        Card {
+            title: "Hand it over";
+            Words { text: Studio.tried-text; color: Studio.tried ? Ink.green : Ink.amber; }
+            Soft { text: "The to-do list is every part of Your screens with no code behind it: what each should do, where it is, and a picture. A work order turns a redesigned copy of an original screen into “make the original look like this, keep its code”. Both are written under the project, in studio-exports, in a folder named by the date and the name below."; }
+            HorizontalLayout {
+                spacing: 8px;
+                export-name := LineEdit { horizontal-stretch: 1; placeholder-text: "A name, or none for “to-do” or “… work order”"; }
+            }
+            Row {
+                Act { text: "Export the to-do list"; why: Studio.exporting ? "an export is being written." : ""; clicked => { Studio.export-todo(export-name.text); } }
+                Act {
+                    text: "Export a work order for this screen";
+                    why: Studio.exporting ? "an export is being written." : !Studio.screen-yours || Studio.copy-of == "" ? "this screen is not a copy of an original screen. Make a copy of an original, change it, then export its work order." : "";
+                    clicked => { Studio.export-work-order(export-name.text); }
+                }
+            }
+            if Studio.export-text != "": Words { text: Studio.export-text; }
+        }
+        Card { title: "Flags"; Lines { room: root.room; rows: Studio.flags; empty: "Nothing is flagged."; chosen(a) => { Studio.go-part(a); } } }
+        Card { title: "Overrides"; Lines { room: root.room; rows: Studio.overrides; chosen(a) => { Studio.go-part(a); } } }
+        Card { title: "Core work orders"; Lines { room: root.room; rows: Studio.orders; chosen(a) => { Studio.go-part(a); } } }
+        Card { title: "Hidden parts"; Lines { room: root.room; rows: Studio.hidden; empty: "Nothing is hidden."; action: "Show"; acted(a) => { Studio.show(a); } } }
+        Card { title: "Notes"; Lines { room: root.room; rows: Studio.notes; empty: "There are no notes."; chosen(a) => { Studio.go-part(a); } } }
+        Card { title: "Edits so far, newest first"; Lines { room: root.room; rows: Studio.edits; empty: "Nothing is edited yet."; } }
+    }
+}
+
+component VersionTab inherits Scroller {
+    VerticalLayout {
+        alignment: start;
+        padding: 10px;
+        padding-right: 18px;
+        spacing: 10px;
+        Card {
+            title: "Save what you have now";
+            HorizontalLayout {
+                spacing: 8px;
+                name := LineEdit { horizontal-stretch: 1; placeholder-text: "A name, such as quiet-start"; accepted => { Studio.save-version(name.text); } }
+                Act { text: "Save version"; why: Studio.busy ? Studio.wait() : name.text == "" ? "type a name first." : ""; clicked => { Studio.save-version(name.text); } }
+            }
+            Soft { text: "Saving again under the same name replaces that version."; }
+        }
+        if Studio.build-text != "": Card {
+            title: "Build";
+            Words { text: Studio.build-text; }
+        }
+        Card {
+            title: "Versions";
+            for v in Studio.versions: VerticalLayout {
+                spacing: 4px;
+                Words { text: v.name + (v.current ? "  (as it is now)" : ""); font-weight: 600; }
+                Soft { text: v.name == "Original" ? "What you started from" : "Saved " + v.when; }
+                Row {
+                    Act { text: "Load"; why: Studio.busy ? Studio.wait() : v.current ? "this is what you have now." : ""; clicked => { Studio.load-version(v.name); } }
+                    Act { text: "Compare with now"; why: Studio.wait(); clicked => { Studio.compare-version(v.name); } }
+                    Act { text: "Build"; why: Studio.busy ? Studio.wait() : v.name == "Original" ? "that is the wallet as it was. Save a version and build that." : ""; clicked => { Studio.build-version(v.name); } }
+                    if v.built: Button { text: "Start the build"; clicked => { Studio.start-build(v.name); } }
+                }
+            }
+        }
+        if Studio.compare-text != "": Card {
+            title: "Compared";
+            Words { text: Studio.compare-text; }
+        }
+    }
+}
+
+export component DesignWindow inherits Window {
+    in property <string> name;
+    in property <image> picture;
+    title: "Old design: " + root.name;
+    background: Ink.ground;
+    preferred-width: 1000px;
+    preferred-height: 700px;
+    callback leave();
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.leave();
+                return accept;
+            }
+            reject
+        }
+        Image { source: root.picture; width: 100%; height: 100%; image-fit: contain; }
+    }
+}
+
+// The question over the window: nothing under it can be pressed.
+component Ask inherits Rectangle {
+    property <string> short: Studio.ask-why == "" ? "" : Studio.why-not(Studio.reason);
+    background: #000000c0;
+    TouchArea { }
+    Rectangle {
+        width: min(600px, parent.width - 24px);
+        height: box.preferred-height;
+        background: Ink.panel;
+        border-color: Ink.line;
+        border-width: 1px;
+        border-radius: 8px;
+        box := VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            Text { text: Studio.ask-title; color: Ink.text; font-size: 18px; font-weight: 700; }
+            // Old and new words stand whole; where they are long they scroll, and
+            // the buttons stay on the window.
+            asked := ScrollView {
+                height: min(said.preferred-height, max(60px, root.height - 250px));
+                content-height: said.preferred-height;
+                said := Words { x: 0; y: 0; width: min(600px, root.width - 24px) - 48px; text: Studio.ask-text; }
+            }
+            if Studio.ask-why != "": VerticalLayout {
+                spacing: 4px;
+                Soft { text: Studio.ask-why; }
+                LineEdit {
+                    text <=> Studio.reason;
+                    accessible-label: Studio.ask-why;
+                    init => { self.focus(); }
+                    accepted => { if (root.short == "") { Studio.ask-made(); } }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                Button {
+                    text: Studio.ask-make;
+                    primary: true;
+                    enabled: root.short == "";
+                    clicked => { Studio.ask-made(); }
+                }
+                Button { text: Studio.ask-cancel; clicked => { Studio.ask-cancelled(); } }
+            }
+            // Its place is kept, so that nothing moves as the reason is typed.
+            if Studio.ask-why != "": Soft { text: root.short == "" ? " " : root.short; }
+        }
+    }
+}
+
+export component StudioWindow inherits Window {
+    in property <string> window-title: "Refugium Studio";
+    title: root.window-title;
+    background: Ink.ground;
+    default-font-size: 14px;
+    preferred-width: 1060px;
+    preferred-height: 980px;
+    min-width: 820px;
+    min-height: 480px;
+    Rectangle {
+        VerticalLayout {
+            Rectangle {
+                background: Ink.panel;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: Studio.edit-mode ? "✓ Edit" : "Edit"; primary: Studio.edit-mode; clicked => { Studio.set-mode(true); } }
+                        Button { text: Studio.edit-mode ? "Try it" : "✓ Try it"; primary: !Studio.edit-mode; clicked => { Studio.set-mode(false); } }
+                        Rectangle { width: 10px; }
+                        Act { text: "Undo"; why: Studio.busy ? Studio.wait() : Studio.can-undo ? "" : "there is nothing to undo."; clicked => { Studio.undo(); } }
+                        Act { text: "Redo"; why: Studio.busy ? Studio.wait() : Studio.can-redo ? "" : "nothing was undone."; clicked => { Studio.redo(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; Soft { text: "Dashboard"; } }
+                        view := ComboBox { width: 110px; model: ["Map", "Guided", "Register", "Cards"]; selected(v) => { Studio.look(v, ""); } }
+                        VerticalLayout { alignment: center; Soft { text: "Colours"; } }
+                        ComboBox { width: 120px; model: ["Midnight", "Paper"]; selected(v) => { Studio.look("", v); } }
+                        Button { text: "Restart the app"; clicked => { Studio.restart-app(); } }
+                    }
+                    // What happened as the project was opened, whole.
+                    if Studio.news != "": Words {
+                        text: Studio.news;
+                        color: Studio.news-bad ? Ink.amber : Ink.green;
+                    }
+                    HorizontalLayout {
+                        Text {
+                            horizontal-stretch: 1;
+                            text: Studio.hint != "" ? Studio.hint : Studio.status;
+                            color: Studio.hint != "" ? Ink.soft : Studio.bad ? Ink.amber : Studio.busy ? Ink.blue : Ink.green;
+                            font-size: 14px;
+                            // Always two lines: what is below never moves.
+                            height: 36px;
+                            overflow: elide;
+                            wrap: word-wrap;
+                            accessible-role: text;
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                Rectangle {
+                    width: 330px;
+                    background: #10141a;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 6px;
+                        LineEdit { placeholder-text: "Find a screen"; text <=> Studio.search; edited(t) => { Studio.searched(t); } accepted => { rest.focus(); Studio.find(); } }
+                        // Holds the keyboard after a screen is found, so that the next keys
+                        // are for the app's parts.
+                        rest := FocusScope { width: 0px; height: 0px; }
+                        list := Scroller {
+                            vertical-stretch: 1;
+                            // The screen that shows stays in sight.
+                            property <length> at: Studio.current-screen * 44px;
+                            function show-current() {
+                                if (self.at + self.content-y < 0px || self.at + self.content-y > self.height - 44px) {
+                                    self.content-y = min(0px, max(self.height - self.content-height, self.height / 3 - self.at));
+                                }
+                            }
+                            changed at => { self.show-current(); }
+                            changed height => { self.show-current(); }
+                            changed content-height => { self.show-current(); }
+                            VerticalLayout {
+                                alignment: start;
+                                padding-right: 12px;
+                                for s in Studio.screens: ScreenLine { item: s; }
+                                if Studio.screens.length == 0: Text { text: "No screen has that name."; color: #a9b4c0; }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            LineEdit { horizontal-stretch: 1; placeholder-text: "Name of a new screen"; text <=> Studio.new-name; enabled: !Studio.busy; accepted => { Studio.new-screen(Studio.new-name, Studio.new-from); } }
+                            Act { text: "New screen"; why: Studio.busy ? Studio.wait() : Studio.new-name == "" ? "type a name for the screen in the box first." : ""; clicked => { Studio.new-screen(Studio.new-name, Studio.new-from); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { text: "Start from"; color: #a9b4c0; vertical-alignment: center; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: ["Blank", "Step: heading, words, Back and Next", "Dialog: a question in a panel", "Form: title, fields, buttons", "Notice: a notice and what next"];
+                                current-index <=> Studio.new-from;
+                                enabled: !Studio.busy;
+                            }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        padding: 8px;
+                        padding-bottom: 0px;
+                        spacing: 4px;
+                        Tab { label: "Part"; index: 0; }
+                        Tab { label: "Art"; index: 1; }
+                        Tab { label: "This screen"; index: 2; }
+                        Tab { label: "Review"; index: 3; }
+                        Tab { label: "Versions"; index: 4; }
+                        Tab { label: "Add"; index: 5; }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        if Studio.tab == 0: PartTab { }
+                        if Studio.tab == 1: ArtTab { }
+                        if Studio.tab == 2: ScreenTab { }
+                        if Studio.tab == 3: ReviewTab { }
+                        if Studio.tab == 4: VersionTab { }
+                        if Studio.tab == 5: AddTab { }
+                    }
+                }
+            }
+        }
+        if Studio.asking: Ask { }
+    }
+}

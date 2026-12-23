@@ -1,0 +1,22 @@
+[package]
+name = "studio-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mr-studio"
+path = "src/main.rs"
+
+[dependencies]
+i-slint-compiler = { workspace = true, features = ["display-diagnostics"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", features = ["full", "visit", "extra-traits"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.10"
+imagesize = "0.15"
+unicode-normalization = "0.1.25"
+toml = { version = "1", features = ["preserve_order"] }

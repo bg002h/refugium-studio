@@ -1,0 +1,43 @@
+//! Does the edited source compile? Asked before anything is written.
+
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use i_slint_compiler::diagnostics::BuildDiagnostics;
+use i_slint_compiler::generator::OutputFormat;
+use i_slint_compiler::{CompilerConfiguration, EmbedResourcesKind};
+
+use crate::project::{Project, Result, StudioError, err};
+use crate::slint_tree::first_error;
+
+/// Compile the whole UI with `over` (project path to new text) in place of the
+/// files on disk, all passes, as the app's own build does.
+pub fn check_ui(p: &Project, over: &BTreeMap<String, String>) -> Result<()> {
+    let entry = p.ui(&p.manifest().ui.entry);
+    let entry_rel = p.ui_rel(&p.manifest().ui.entry);
+    let src = match over.get(&entry_rel) {
+        Some(s) => s.clone(),
+        None => p.read(&entry_rel)?,
+    };
+    let mut cfg = CompilerConfiguration::new(OutputFormat::Interpreter);
+    cfg.embed_resources = EmbedResourcesKind::ListAllResources;
+    let files: BTreeMap<String, String> = over
+        .iter()
+        .map(|(k, v)| (p.path(k).to_string_lossy().into_owned(), v.clone()))
+        .collect();
+    cfg.open_import_callback = Some(Rc::new(move |path| {
+        let hit = files.get(&path).cloned();
+        Box::pin(async move { hit.map(Ok) })
+    }));
+    let fut =
+        i_slint_compiler::load_root_file(&entry, &entry, src, BuildDiagnostics::default(), cfg);
+    let mut fut = std::pin::pin!(fut);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    let std::task::Poll::Ready((_, diag, _)) = fut.as_mut().poll(&mut cx) else {
+        return Err(StudioError("the compile check stopped".into()));
+    };
+    if diag.has_errors() {
+        return err(first_error(diag));
+    }
+    Ok(())
+}
