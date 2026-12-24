@@ -4,7 +4,7 @@ text-anchor, fill) in an SVG into <path> outlines, so the picture needs no
 fonts. Usage: svg_text_to_path.py [--font "FAMILY:WEIGHT=PATH"]... in.svg out.svg
 --font gives the file to use for one family and weight as the SVG names them,
 whatever the file is called (IBM Plex or Refugium)."""
-import re, sys, html
+import os, re, sys, html
 from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
@@ -18,21 +18,22 @@ FONTS = {
     ("sans-serif", False): FD + "liberation/LiberationSans-Regular.ttf",
     ("sans-serif", True): FD + "liberation/LiberationSans-Bold.ttf",
 }
-UI = "/scratch/cache/wt-studio-lib/crates/mr-gui/ui/fonts/"
-import os
-if not os.path.isdir(UI):
-    UI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../crates/mr-gui/ui/fonts/")
+UI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../crates/mr-gui-ui/ui/fonts/")
 def ui_font(family, bold, weight):
     f = family.lower()
     if f == "cinzel": return UI + ("Cinzel-700.ttf" if weight >= 700 else "Cinzel-600.ttf")
-    if f == "ibm plex mono": return UI + ("IBMPlexMono-Medium.ttf" if weight >= 500 else "IBMPlexMono-Regular.ttf")
-    if f in ("ibm plex sans", "inter"):  # Inter is not bundled: Plex Sans stands in
-        return UI + ("IBMPlexSans-600.ttf" if weight >= 600 else "IBMPlexSans-500.ttf" if weight >= 500 else "IBMPlexSans-400.ttf")
+    if f in ("ibm plex mono", "refugium mono"):
+        return UI + ("RefugiumMono-Medium.ttf" if weight >= 500 else "RefugiumMono-Regular.ttf")
+    if f in ("ibm plex sans", "refugium sans", "inter"):  # Inter is not bundled: Refugium Sans stands in
+        return UI + ("RefugiumSans-600.ttf" if weight >= 600 else "RefugiumSans-500.ttf" if weight >= 500 else "RefugiumSans-400.ttf")
     return None
 _cache = {}
 GIVEN = {}  # (family in lower case, weight) -> font file, from --font
 def font(fam, bold, weight=400):
-    path = GIVEN.get((fam.lower(), weight)) or ui_font(fam, bold, weight) or FONTS[(fam, bold)]
+    path = GIVEN.get((fam.lower(), weight)) or ui_font(fam, bold, weight) or FONTS.get((fam, bold))
+    if not path or not os.path.isfile(path):
+        raise SystemExit(f'no font found for "{fam}" weight {weight}' + (f" (no file {path})" if path else "")
+                         + f'; give one with --font "{fam}:{weight}=PATH"')
     k = path
     if k not in _cache:
         f = TTFont(path); _cache[k] = (f, f.getGlyphSet(), f.getBestCmap(), f["head"].unitsPerEm, f["hmtx"])
