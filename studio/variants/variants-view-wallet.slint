@@ -1,0 +1,654 @@
+// One wallet of a cell: the main one or a variant. No address shows for a
+// variant before both ticks, and the next Receive asks again.
+import { Theme } from "../theme.slint";
+import { Icon } from "../widgets.slint";
+import { WizButton } from "../wizard/parts.slint";
+import { Modal } from "../round/modal.slint";
+import { TickBox } from "../round/create.slint";
+import { RoundPage } from "../round/parts.slint";
+import { Variants, VWallet } from "variants-data.slint";
+import { BigRing, Glyphs, Keys, Link, Press, Quiet, Stack, Tag, WaitIcon, Words } from "variants-parts.slint";
+import { Activity, TimeLine } from "variants-view-time.slint";
+import { YourScreens } from "nav.slint";
+
+component Card inherits Rectangle {
+    border-radius: Theme.r-12;
+    border-width: 1px;
+    border-color: Theme.line-soft;
+    background: Theme.card;
+    body := VerticalLayout {
+        padding: Theme.sp-16;
+        spacing: Theme.sp-10;
+        alignment: start;
+        @children
+    }
+}
+
+component Kick inherits Words {
+    font-size: Theme.tag-min;
+    font-weight: 600;
+    letter-spacing: 1.2px;
+    color: Theme.caption;
+}
+
+component Heading inherits Words {
+    font-family: Theme.display;
+    font-size: Theme.fs-h-card;
+    font-weight: 600;
+}
+
+component Chip inherits Press {
+    in property <VWallet> w;
+    in property <bool> chosen;
+    // The name on one line where it can be, on two where it cannot.
+    width: min(440px, measure.preferred-width + mark.preferred-width + 30px + 56px);
+    min-height: max(60px, row.preferred-height);
+    preferred-height: self.min-height;
+    spoken: root.w.name + ", " + root.w.amount + " BTC, " + root.w.tag;
+    measure := Text {
+        visible: false;
+        text: root.w.name;
+        font-family: Theme.body;
+        font-size: Theme.body-min;
+        font-weight: 600;
+        accessible-role: none;
+    }
+    Rectangle {
+        border-radius: Theme.r-12;
+        border-width: root.chosen ? 2px : 1px;
+        border-color: root.chosen ? Theme.ice : Theme.control-edge;
+        background: root.chosen || root.hovered ? Theme.nav-active : transparent;
+    }
+    row := HorizontalLayout {
+        padding: Theme.sp-8;
+        spacing: Theme.sp-8;
+        WaitIcon {
+            w: root.w;
+            y: (parent.height - self.height) / 2;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Quiet {
+                text: root.w.name;
+                color: Theme.text;
+                font-weight: 600;
+                // A wait is never cut off.
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.w.amount + " BTC";
+                font-family: Theme.mono;
+                font-size: Theme.tag-min;
+                color: Theme.text;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            mark := Tag {
+                label: root.w.tag;
+                look: root.w.look;
+            }
+        }
+    }
+}
+
+component Action inherits VerticalLayout {
+    in property <string> label;
+    in property <string> text;
+    in property <string> off;
+    in property <string> icon;
+    in property <bool> amber;
+    spacing: Theme.sp-6;
+    HorizontalLayout {
+        alignment: start;
+        WizButton {
+            label: root.label;
+            icon: root.icon;
+            amber: root.amber && root.off == "";
+            enabled: root.off == "";
+            reason: root.off;
+            fit-label: true;
+        }
+    }
+    Quiet {
+        text: root.off == "" ? root.text : root.off;
+    }
+}
+
+component Rule inherits Rectangle {
+    height: 1px;
+    background: Theme.line-soft;
+}
+
+// A tick line with what `mr` says for it, in a box of its own.
+component Ticked inherits Rectangle {
+    border-width: 1px;
+    border-radius: Theme.r-12;
+    border-color: Theme.line;
+    VerticalLayout {
+        padding: Theme.sp-10;
+        spacing: Theme.sp-6;
+        @children
+    }
+}
+
+// The `mr` line under a tick's words, in line with them.
+component Mr inherits VerticalLayout {
+    in property <string> text;
+    padding-left: 32px;
+    Quiet {
+        text: root.text;
+        font-family: Theme.mono;
+        font-size: Theme.tag-min;
+    }
+}
+
+component Consent inherits Modal {
+    in property <VWallet> w;
+    in property <string> name;
+    property <bool> first;
+    property <bool> second;
+    callback show-address();
+    box-width: 640px;
+    pad: Theme.sp-16;
+    gap: Theme.sp-10;
+    HorizontalLayout {
+        spacing: Theme.sp-10;
+        WaitIcon {
+            w: root.w;
+            y: (parent.height - self.height) / 2;
+        }
+        Heading {
+            text: "Receive into " + root.name;
+            horizontal-stretch: 1;
+        }
+    }
+    Rectangle {
+        border-width: 1px;
+        border-radius: Theme.r-12;
+        border-color: Theme.amber;
+        background: Theme.amber-ground;
+        HorizontalLayout {
+            padding: Theme.sp-10;
+            spacing: Theme.sp-10;
+            Icon {
+                d: Glyphs.triangle;
+                width: 20px;
+                height: 20px;
+                stroke: Theme.amber;
+            }
+            Words {
+                horizontal-stretch: 1;
+                text: root.w.no-wait
+                    ? "Coins you receive here are open to your heirs as soon as they arrive. They skip the wait of 52,560 blocks (328 to 402 days) your main wallet has, and they can be spent before your main wallet's coins."
+                    : "Coins you receive here open to your heirs after a wait of " + root.w.wait + ", sooner than the wait of 52,560 blocks (328 to 402 days) your main wallet has. Coins you receive here before 3 March 2031 keep your plan's order. For coins received after 3 March 2031, the 2-of-3 path opens first.";
+            }
+        }
+    }
+    Quiet {
+        text: "Tick each line to show the address. Refugium asks the same consents mr asks for this wallet.";
+    }
+    Ticked {
+        one := TickBox {
+            label: "I understand a key can spend these coins sooner than my refuge's plan allows.";
+            checked: root.first;
+            toggled => { root.first = !root.first; }
+        }
+        Mr {
+            text: "mr --open-slot: in an open member some key can spend sooner than the template allows";
+        }
+    }
+    Ticked {
+        two := TickBox {
+            label: "I understand these coins can be spent before the path my plan put first.";
+            checked: root.second;
+            toggled => { root.second = !root.second; }
+        }
+        Mr {
+            text: "mr --reorder-slot: a path that opens before the one that opened first at slot 0 can spend the funds before the path the template put first";
+        }
+        Mr {
+            text: root.w.no-wait
+                ? "mr at hand-out: the order of paths is already inverted for a deposit now: the 1-of-2 path opens before the 2-of-3 path"
+                : "mr at hand-out: deposit before 3 March 2031 or the order inverts";
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.sp-10;
+        cancel-button := WizButton {
+            label: "Cancel";
+            fit-label: true;
+            init => { self.grab += 1; }
+            clicked => { root.cancel(); }
+        }
+        show := WizButton {
+            label: "Show the address";
+            primary: true;
+            fit-label: true;
+            enabled: root.first && root.second;
+            reason: "Tick both lines first.";
+            clicked => { root.show-address(); }
+        }
+    }
+    focus-first => { one.focus(); }
+    focus-last => { cancel-button.grab += 1; }
+}
+
+// The totals, what was read and the three actions on the whole wallet.
+component Side inherits VerticalLayout {
+    in property <VWallet> w;
+    in property <int> cell;
+    in property <bool> hidden;
+    in property <int> receive-back;
+    // Beside the title, the words stand to the right.
+    in property <bool> to-right;
+    callback receive();
+    spacing: Theme.sp-6;
+    alignment: start;
+    Words {
+        text: "This wallet " + root.w.amount + " BTC";
+        font-size: Theme.fs-h-sub;
+        font-weight: 600;
+        horizontal-alignment: root.to-right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    }
+    if !root.hidden: Words {
+        text: "This cell, " + Variants.wallets(root.cell).length + (Variants.wallets(root.cell).length == 1 ? " wallet " : " wallets ") + Variants.total(root.cell);
+        horizontal-alignment: root.to-right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    }
+    if root.hidden: HorizontalLayout {
+        spacing: Theme.sp-6;
+        alignment: root.to-right ? LayoutAlignment.end : LayoutAlignment.start;
+        Stack { y: (parent.height - self.height) / 2; }
+        Words { text: "0.37 BTC in Epoch I with a variant"; wrap: no-wrap; }
+    }
+    Quiet {
+        text: "Read from Bitcoin Core at 10:42, block 298,000. Press Recheck balance to read again.";
+        horizontal-alignment: root.to-right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    }
+    HorizontalLayout {
+        spacing: Theme.sp-10;
+        alignment: root.to-right ? LayoutAlignment.end : LayoutAlignment.start;
+        WizButton {
+            label: "Recheck balance";
+            icon: Glyphs.again;
+            fit-label: true;
+        }
+        WizButton {
+            label: "Receive";
+            icon: Glyphs.receive;
+            primary: true;
+            fit-label: true;
+            grab: root.receive-back;
+            clicked => { root.receive(); }
+        }
+        WizButton {
+            label: "Send";
+            icon: Glyphs.send;
+            fit-label: true;
+        }
+    }
+}
+
+export component VariantsWallet inherits Rectangle {
+    in-out property <int> cell: Variants.cell;
+    // -1: the empty variant.
+    in-out property <int> wallet: Variants.wallet;
+    in-out property <bool> consent;
+    // The epoch also holds a variant that this version does not show.
+    in property <bool> hidden;
+    property <bool> address-shown;
+    property <bool> folded-open;
+    property <int> receive-back;
+    property <VWallet> w: Variants.chosen(root.cell, root.wallet);
+    property <bool> main: root.wallet == 0;
+    property <string> short: root.wallet < 0 ? "Variant 4" : root.cell == 2 && root.wallet == 2 ? "Variant 15" : "Variant " + root.wallet;
+    property <string> epoch: Variants.epoch(root.cell);
+    property <string> set-date: "block 460,000, about 3 March 2031";
+    // Room for the totals beside the title, and for three cards in the second row.
+    property <bool> wide: root.width >= 1140px;
+    background: Theme.ground;
+
+    function pick(i: int) {
+        root.wallet = i;
+        Variants.wallet = i;
+        root.consent = false;
+        root.address-shown = false;
+    }
+    // Run once the consent has gone and the page has its new height: focus
+    // given while the consent is still there is lost with it. With an address
+    // shown, the focus goes to Copy and the page to its foot.
+    property <bool> due;
+    property <int> copy-grab;
+    Timer {
+        interval: 50ms;
+        running: root.due;
+        triggered => {
+            root.due = false;
+            if (root.main || root.address-shown) {
+                root.copy-grab += 1;
+                scroller.content-y = min(0px, scroller.height - scroller.content-height);
+            } else {
+                root.receive-back += 1;
+            }
+        }
+    }
+    function receive() {
+        if (root.main) {
+            root.due = true;
+        } else {
+            root.address-shown = false;
+            root.consent = true;
+        }
+    }
+    function refuse() {
+        root.consent = false;
+        root.due = true;
+    }
+
+    Keys {
+    scroller := RoundPage {
+        width: parent.width;
+        height: parent.height;
+        content-height: max(page.preferred-height, page.min-height);
+        page := VerticalLayout {
+            padding: Theme.sp-24;
+            spacing: Theme.sp-12;
+            alignment: start;
+            HorizontalLayout {
+                spacing: Theme.sp-8;
+                Link {
+                    label: "All refuges";
+                    clicked => { YourScreens.back(); }
+                }
+                Quiet { text: "›"; vertical-alignment: center; wrap: no-wrap; }
+                Link {
+                    label: "Rainy-day refuge";
+                    clicked => { YourScreens.back(); }
+                }
+                Quiet { text: "›"; vertical-alignment: center; wrap: no-wrap; }
+                Quiet {
+                    text: Variants.epoch-mr(root.cell);
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    wrap: no-wrap;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: key.preferred-width + 12px;
+                        height: 22px;
+                        border-width: 1px;
+                        border-color: Theme.control-edge;
+                        border-radius: Theme.r-4;
+                        key := Text {
+                            text: "Esc";
+                            font-family: Theme.mono;
+                            font-size: Theme.tag-min;
+                            color: Theme.text;
+                        }
+                    }
+                }
+                Quiet { text: "up one level"; vertical-alignment: center; wrap: no-wrap; }
+                Kick { text: "EXAMPLE DATA"; vertical-alignment: center; wrap: no-wrap; }
+            }
+            HorizontalLayout {
+                spacing: Theme.sp-24;
+                VerticalLayout {
+                    spacing: Theme.sp-8;
+                    alignment: start;
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        spacing: Theme.sp-10;
+                        WaitIcon {
+                            w: root.w;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Words {
+                            text: root.main ? "Rainy-day refuge, " + root.epoch : root.w.name;
+                            font-family: Theme.display;
+                            font-size: Theme.fs-title-page;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.sp-10;
+                        alignment: start;
+                        Quiet {
+                            text: Variants.epoch-mr(root.cell) + (root.main ? " · Main wallet · " : " · ")
+                                + (root.w.no-wait ? "no wait: open to your heirs as soon as coins arrive"
+                                    : "opens after a wait of " + root.w.wait + " or on its date");
+                            vertical-alignment: center;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Tag {
+                                label: root.w.tag;
+                                look: root.w.look;
+                            }
+                        }
+                    }
+                }
+                if root.wide: Side {
+                    width: 420px;
+                    w: root.w;
+                    cell: root.cell;
+                    hidden: root.hidden;
+                    receive-back: root.receive-back;
+                    to-right: true;
+                    receive => { root.receive(); }
+                }
+            }
+            if !root.wide: Side {
+                w: root.w;
+                cell: root.cell;
+                hidden: root.hidden;
+                receive-back: root.receive-back;
+                receive => { root.receive(); }
+            }
+            if root.hidden: Rectangle {
+                border-width: 1px;
+                border-color: Theme.ice;
+                border-radius: Theme.r-12;
+                background: Theme.notice;
+                HorizontalLayout {
+                    padding: Theme.sp-16;
+                    spacing: Theme.sp-12;
+                    Stack {
+                        width: 20px;
+                        height: 20px;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Theme.sp-6;
+                        Words {
+                            text: "This epoch also holds 0.02 BTC in Variant 1, 26,280-block wait (164 to 201 days), which this version does not show yet";
+                            font-weight: 600;
+                        }
+                        Quiet {
+                            text: "A variant is a copy of this wallet with a different wait. This one waits 26,280 blocks (164 to 201 days), not 52,560 (328 to 402 days): its coins have 17,000 blocks (106 to 130 days) left and open to your heirs at block 315,000, about 20 April 2027, before any coins here. The dashboard counts them in Epoch I's 0.37 BTC. A future version shows each variant as its own wallet.";
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        WizButton {
+                            label: "Move them into this wallet";
+                            icon: Glyphs.forward;
+                            fit-label: true;
+                        }
+                    }
+                }
+            }
+            if !root.hidden: FlexboxLayout {
+                spacing: Theme.sp-10;
+                alignment: start;
+                for c[i] in Variants.wallets(root.cell): Chip {
+                    w: c;
+                    chosen: root.wallet == i;
+                    clicked => { root.pick(i); }
+                }
+                if root.folded-open || root.wallet < 0: Chip {
+                    w: Variants.empty-one;
+                    chosen: root.wallet < 0;
+                    clicked => { root.pick(-1); }
+                }
+                WizButton {
+                    label: root.folded-open
+                        ? (Variants.empties(root.cell) - 1) + " more hold no coins ⌃"
+                        : Variants.empties(root.cell) + " hold no coins ⌄";
+                    fit-label: true;
+                    clicked => { root.folded-open = !root.folded-open; }
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.sp-16;
+                Card {
+                    width: 380px;
+                    Kick { text: "THE WAIT"; }
+                    BigRing { w: root.w; }
+                    Words {
+                        horizontal-alignment: center;
+                        text: root.w.no-wait
+                            ? root.short + " has no wait. Its coins are open to your heirs now, and so are any coins you receive here."
+                            : root.w.empty
+                            ? root.short + " holds no coins yet. Its 2-of-3 path opens on 3 March 2031, and every deposit starts a wait of " + root.w.wait + "."
+                            : "The oldest coins in " + (root.main ? "this wallet" : root.short) + " have " + root.w.left
+                                + ". Their wait ends at block " + root.w.block + ", about " + root.w.date + ", or at " + root.epoch
+                                + "'s date, " + root.set-date + ", if that comes first. After that, your heirs can spend them.";
+                    }
+                }
+                Card {
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        spacing: Theme.sp-10;
+                        Heading { text: "Each deposit's wait"; horizontal-stretch: 1; }
+                        Quiet { text: "time runs left to right"; vertical-alignment: center; wrap: no-wrap; }
+                    }
+                    Words {
+                        text: root.w.no-wait
+                            ? "Every deposit into " + root.short + " is open to your heirs as soon as it arrives."
+                            : "Every deposit into " + (root.main ? "this wallet" : root.short) + " starts its own wait of " + root.w.wait
+                                + ", or opens at " + root.epoch + "'s date, " + root.set-date + ", if that comes first. The ring follows the oldest coins here.";
+                    }
+                    TimeLine { w: root.w; }
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.sp-16;
+                Card {
+                    width: 380px;
+                    Heading { text: "This wallet's actions"; }
+                    Rule { }
+                    Action {
+                        label: "Refresh the wait";
+                        icon: Glyphs.again;
+                        amber: root.main && root.w.warned;
+                        off: root.w.no-wait ? root.short + " has no wait, so there is no wait to start again."
+                            : root.w.empty ? root.short + " holds no coins, so there is no wait to start again." : "";
+                        text: (root.main ? "Your coins stay in this wallet" : root.short + "'s coins stay in " + root.short)
+                            + " and each coin's wait starts again: " + root.w.wait + ", or until " + root.epoch + "'s date, "
+                            + root.set-date + ", if that comes first.";
+                    }
+                    Rule { }
+                    Action {
+                        label: "Move forward";
+                        icon: Glyphs.forward;
+                        off: root.w.empty ? root.short + " holds no coins to move." : "";
+                        text: root.main ? "Your coins go to " + Variants.next(root.cell) + ", a new wallet with its own wait."
+                            : root.short + "'s coins go to " + root.w.name + ", of " + Variants.next(root.cell) + (root.w.no-wait ? "." : ", with its own wait.");
+                    }
+                    if !root.main: Rule { }
+                    if !root.main: Action {
+                        label: "Move them into the main wallet";
+                        icon: Glyphs.forward;
+                        off: root.w.empty ? root.short + " holds no coins to move." : "";
+                        text: root.short + "'s " + root.w.amount + " BTC go into the Main wallet of " + root.epoch
+                            + " and start its full wait of 52,560 blocks (328 to 402 days).";
+                    }
+                    Rule { }
+                    Quiet {
+                        text: "Each shows you what changes and the fee, then saves the transaction for signing. Nothing moves until it is signed and sent.";
+                    }
+                }
+                if root.wide: Card {
+                    horizontal-stretch: 1;
+                    Heading { text: "Activity"; }
+                    Activity { w: root.w; }
+                }
+                Card {
+                    // 300 px beside the other two; else what is left of the row.
+                    min-width: 300px;
+                    max-width: root.wide ? 300px : 10000px;
+                    horizontal-stretch: root.wide ? 0 : 1;
+                    Heading { text: "Receive here"; }
+                    // Each line is the card's own child: inside a layout
+                    // of their own, wrapped lines were not counted and ran
+                    // out of the card.
+                    if root.main || root.address-shown: Quiet {
+                        text: root.main ? "Next address" : "Next address, shown after your consent";
+                    }
+                    if root.main || root.address-shown: Rectangle {
+                        border-width: 1px;
+                        border-radius: Theme.r-10;
+                        border-color: Theme.control-edge;
+                        background: Theme.panel-deep;
+                        height: 44px;
+                        Text {
+                            text: Variants.address;
+                            font-family: Theme.mono;
+                            font-size: Theme.body-min;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            x: 10px;
+                            width: parent.width - 20px;
+                            overflow: elide;
+                        }
+                    }
+                    if root.main || root.address-shown: HorizontalLayout {
+                        alignment: start;
+                        WizButton {
+                            label: "Copy";
+                            icon: Glyphs.copy;
+                            fit-label: true;
+                            grab: root.copy-grab;
+                        }
+                    }
+                    if !root.main && root.address-shown: Words {
+                        color: Theme.amber;
+                        text: root.w.no-wait ? "Open to your heirs as soon as coins arrive."
+                            : "Open to your heirs after a wait of " + root.w.wait + ", sooner than your main wallet's.";
+                    }
+                    if !root.main && root.address-shown: Quiet {
+                        text: "This address shows until you leave this screen. The next Receive asks again.";
+                    }
+                    if !root.main && !root.address-shown: Words {
+                        text: "Press Receive to get an address for this wallet.";
+                    }
+                    if !root.main && !root.address-shown: Quiet {
+                        text: "Refugium asks for your consent first, every time you press Receive here.";
+                    }
+                }
+            }
+            if !root.wide: Card {
+                Heading { text: "Activity"; }
+                Activity { w: root.w; }
+            }
+        }
+    }
+    }
+    if root.consent: Consent {
+        width: parent.width;
+        height: parent.height;
+        w: root.w;
+        name: root.w.name;
+        cancel => { root.refuse(); }
+        show-address => {
+            root.consent = false;
+            root.address-shown = true;
+            root.due = true;
+        }
+    }
+}

@@ -440,7 +440,17 @@ impl Tree {
         self.by_name.get(&(f.clone(), n.clone())).copied()
     }
 
-    /// The component declared as `name` anywhere (names are unique in the app).
+    /// The component `c` of another reading of the source, in this one: files may
+    /// each have one of the same name.
+    pub fn same_comp(&self, o: &Tree, c: usize) -> Option<usize> {
+        let c = &o.comps[c];
+        self.by_name
+            .get(&(c.file.clone(), c.name.clone()))
+            .copied()
+            .or_else(|| self.comp_named(&c.name))
+    }
+
+    /// The first component declared as `name` anywhere.
     pub fn comp_named(&self, name: &str) -> Option<usize> {
         self.comps.iter().position(|c| c.name == name)
     }

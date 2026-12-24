@@ -349,6 +349,76 @@ fn join_into(p: &Project, n: usize, files: &Files, entries: &made::Delta) -> Res
     Ok(())
 }
 
+/// Files as they were before a change, with the modes of those it removed.
+pub(crate) fn put_back(p: &Project, files: &Files, modes: &Modes) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    for (path, (before, after)) in files {
+        put(p, path, before.as_deref())?;
+        if after.is_none()
+            && let Some((_, mode)) = modes.iter().find(|m| m.0 == *path)
+        {
+            std::fs::set_permissions(p.path(path), std::fs::Permissions::from_mode(*mode))?;
+        }
+    }
+    Ok(())
+}
+
+/// What the next undo (`back`) or redo changes, from what it is to what it is
+/// to be; `None` when there is none, or its history cannot be read.
+pub(crate) fn next(p: &Project, back: bool) -> Option<Files> {
+    let at = read_at(p);
+    let n = if back { at.checked_sub(1)? } else { at };
+    let m = meta(p, n).ok()?;
+    let d = dir(p).join(n.to_string());
+    let mut out = Files::new();
+    for (i, (path, has_b, has_a)) in m.files.iter().enumerate() {
+        let side = |has: bool, s: &str| has.then(|| std::fs::read(d.join(format!("{i}.{s}"))).ok());
+        let before = side(*has_b, "before").flatten();
+        let after = side(*has_a, "after").flatten();
+        let change = if back {
+            (after, before)
+        } else {
+            (before, after)
+        };
+        out.insert(path.clone(), change);
+    }
+    Some(out)
+}
+
+/// Give one of Studio's own files other bytes than the history has for it here,
+/// so that the steps on both sides still start from what is there.
+pub(crate) fn settle(p: &Project, path: &str, bytes: &[u8]) -> Result<()> {
+    let _l = lock(p)?;
+    let at = read_at(p);
+    let set = |n: usize, side: &str| -> Result<bool> {
+        let mut m = meta(p, n)?;
+        let Some(i) = m.files.iter().position(|f| f.0 == path) else {
+            return Ok(false);
+        };
+        let d = dir(p).join(n.to_string());
+        std::fs::write(d.join(format!("{i}.{side}")), bytes)?;
+        if side == "after" {
+            m.files[i].2 = true;
+        } else {
+            m.files[i].1 = true;
+        }
+        let s = serde_json::to_string_pretty(&m).map_err(|e| StudioError(e.to_string()))?;
+        std::fs::write(d.join("meta.json"), s)?;
+        Ok(true)
+    };
+    for n in (0..at).rev() {
+        if set(n, "after")? {
+            break;
+        }
+    }
+    for n in at..count(p) {
+        if set(n, "before")? {
+            break;
+        }
+    }
+    put(p, path, Some(bytes))
+}
+
 /// What an undo or redo did.
 pub struct Stepped {
     pub label: String,

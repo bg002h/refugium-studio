@@ -14,7 +14,7 @@ use crate::project::{Project, Result, STUDIO_DIR, StudioError, file_at, git_in};
 use crate::zones::{Files, Finding, Manifest, Zone};
 
 /// The kinds with the words for them, in the order they are told in.
-const PHRASES: [(&str, &str); 9] = [
+const PHRASES: [(&str, &str); 10] = [
     ("route", "the list of the app's screens"),
     ("router", "which screen the app shows when"),
     (
@@ -29,6 +29,10 @@ const PHRASES: [(&str, &str); 9] = [
     ("funds-words", "words on a funds screen"),
     ("warning-hidden", "a warning the wallet shows"),
     ("warning-words", "the words of a warning the wallet shows"),
+    (
+        crate::drawn::KIND,
+        "whether a warning, a state, an amount or an opening time can be read",
+    ),
     (
         "hand",
         "a change made outside Studio, which Studio cannot check part by part",
@@ -115,7 +119,7 @@ fn kept_question<'a>(path: &str, kinds: impl Iterator<Item = &'a str>) -> String
 
 /// What an edit will do, from what its label says was done.
 fn will_of(label: &str) -> Option<String> {
-    const VERBS: [(&str, &str); 14] = [
+    const VERBS: [(&str, &str); 15] = [
         ("Added", "adds"),
         ("Changed", "changes"),
         ("Deleted", "deletes"),
@@ -126,6 +130,7 @@ fn will_of(label: &str) -> Option<String> {
         ("Moved", "moves"),
         ("Put", "puts"),
         ("Renamed", "renames"),
+        ("Replaced", "replaces"),
         ("Set", "sets"),
         ("Showed", "shows"),
         ("Took", "takes"),
@@ -134,6 +139,12 @@ fn will_of(label: &str) -> Option<String> {
     let (verb, rest) = label.split_once(' ')?;
     let now = VERBS.iter().find(|(done, _)| *done == verb)?.1;
     Some(format!("This {now} {rest}."))
+}
+
+/// What an edit will do, with what it takes out of sight.
+pub(crate) fn will_with(will: Option<&str>, label: &str, loss: &str) -> String {
+    let will = will.map(str::to_owned).or_else(|| will_of(label));
+    format!("{} {loss}", will.unwrap_or_else(|| format!("{label}.")))
 }
 
 /// The dialog of a Warned edit.
@@ -227,7 +238,7 @@ fn unmade(p: &Project, label: &str, found: &[Found], message: String) -> StudioE
 }
 
 /// The command line's words for an edit nobody gave a reason for.
-fn not_made(label: &str, findings: &[Finding]) -> String {
+fn not_made(p: &Project, label: &str, findings: &[Finding]) -> String {
     let kinds = findings.iter().map(|f| f.kind);
     // `confirm`: the change is in the file already.
     if let Some(path) = label.strip_prefix(crate::hand::KEPT) {
@@ -237,8 +248,9 @@ fn not_made(label: &str, findings: &[Finding]) -> String {
         );
     }
     let (first, also) = changes(kinds);
+    let loss = p.loss().map_or(String::new(), |l| format!("\n{l}"));
     format!(
-        "Not made: “{label}” changes {first}.{also}\nTo make it anyway, run it again with --override \"WHY\" (the reason is kept and shown for review)."
+        "Not made: “{label}” changes {first}.{also}{loss}\nTo make it anyway, run it again with --override \"WHY\" (the reason is kept and shown for review)."
     )
 }
 
@@ -258,7 +270,7 @@ pub(crate) fn as_shown(p: &Project, label: &str, found: &[Found]) -> Result<()> 
     if same {
         return Ok(());
     }
-    Err(unmade(p, label, found, not_made(label, &now)))
+    Err(unmade(p, label, found, not_made(p, label, &now)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -290,6 +302,57 @@ pub struct Record {
     pub at: String,
     /// The content the reason approves, as the zone check reads it.
     pub after: String,
+    /// What can no longer be read, for a reason that covers that: the screen
+    /// and the words of each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<String>,
+    /// What the change left in each file it wrote: a step back or forward, or a
+    /// version, that brings exactly this has its reason already.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<String>,
+}
+
+/// Which reason given before may stand for a harm.
+pub(crate) enum Given<'a> {
+    /// One for this very part, for what is done to it later.
+    Part(&'a [&'a str]),
+    /// One for a change that left the same in every file this one writes.
+    Change(&'a [String]),
+}
+
+/// Whether a reason given before covers a harm. What could not be seen is never
+/// covered: nobody knows what an earlier reason was about.
+pub(crate) fn covers(records: &[Record], harm: &crate::drawn::Harm, given: &Given) -> bool {
+    let lost = harm.keys();
+    if harm.undecided.is_some() || lost.is_empty() {
+        return false;
+    }
+    let of_this = |r: &&Record| match given {
+        Given::Part(at) => !r.address.is_empty() && at.contains(&r.address.as_str()),
+        Given::Change(left) => !left.is_empty() && left.iter().all(|l| r.left.contains(l)),
+    };
+    let known: Vec<&Record> = records
+        .iter()
+        .filter(|r| r.kind == crate::drawn::KIND && !said(&r.reason).is_empty())
+        .filter(of_this)
+        .collect();
+    let has = |r: &Record| lost.iter().all(|l| r.lost.contains(l));
+    match given {
+        // What was done to one part may have taken several reasons.
+        Given::Part(_) => (lost.iter()).all(|l| known.iter().any(|r| r.lost.contains(l))),
+        Given::Change(_) => known.into_iter().any(has),
+    }
+}
+
+/// What an outcome says of records just made.
+pub(crate) fn said_of(made: &[Record]) -> Vec<Overridden> {
+    made.iter()
+        .map(|r| Overridden {
+            path: r.path.clone(),
+            kind: r.kind.clone(),
+            reason: r.reason.clone(),
+        })
+        .collect()
 }
 
 /// What an edit's outcome says of one finding.
@@ -425,6 +488,25 @@ pub struct Found {
     pub after: String,
 }
 
+impl Found {
+    /// The finding of an edit that takes something out of sight.
+    pub(crate) fn covered(path: String) -> Found {
+        Found {
+            path,
+            kind: crate::drawn::KIND,
+            after: String::new(),
+        }
+    }
+
+    pub(crate) fn again(&self) -> Found {
+        Found {
+            path: self.path.clone(),
+            kind: self.kind,
+            after: self.after.clone(),
+        }
+    }
+}
+
 /// The Warned findings of a change: the zone map's, and those the edit itself
 /// named (SP-3.3), by path and in it by kind.
 pub(crate) fn findings(
@@ -500,7 +582,7 @@ pub fn said(reason: &str) -> String {
 /// The reason for a Warned edit, or why it is not made.
 pub(crate) fn reason(p: &Project, label: &str, found: &[Found]) -> Result<(String, Via)> {
     let Some(o) = p.given_override() else {
-        let message = not_made(label, &whole(p, found));
+        let message = not_made(p, label, &whole(p, found));
         return Err(unmade(p, label, found, message));
     };
     let reason = said(&o.reason);
@@ -581,6 +663,8 @@ pub(crate) fn new_records(
             via: via.name().into(),
             at: at.clone(),
             after: f.after.clone(),
+            lost: vec![],
+            left: vec![],
         })
         .collect()
 }

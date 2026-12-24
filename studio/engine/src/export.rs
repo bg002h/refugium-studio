@@ -20,7 +20,7 @@ use serde::Serialize;
 use crate::project::{Project, Result, StudioError, err};
 use crate::screens::{self, Need, Screen};
 use crate::slint_tree::Tree;
-use crate::{build, ops, rust_text::RustIndex, texts, versions, yours};
+use crate::{build, live, ops, rust_text::RustIndex, texts, versions, yours};
 
 /// The first line of an export of a design that was not tried in a build.
 pub const NOT_TRIED: &str = "**Not tried in a build yet.**";
@@ -111,8 +111,11 @@ pub struct Differences {
     /// The original screen's id.
     pub original: String,
     pub changes: Vec<Change>,
-    /// Added parts that need code.
+    /// Added parts that need code, and pictures that stand for a live part.
     pub todo: Vec<Item>,
+    /// Parts may be gone of which Studio does not know whether they were live:
+    /// the copy was made before it kept that.
+    pub gone_unknown: bool,
 }
 
 // ----------------------------------------------------------------- the build
@@ -277,7 +280,7 @@ fn place(t: &Tree, e: usize) -> String {
     let Some(parent) = el.parent else {
         return src;
     };
-    let kids = &t.elems[parent].children;
+    let kids = ops::in_order(t, parent);
     let i = kids.iter().position(|&k| k == e).unwrap_or(0);
     let pt = &t.elems[parent].type_name;
     let how = if pt.contains("Horizontal") || pt.contains("PillRow") {
@@ -448,7 +451,8 @@ pub fn flag_now(t: &Tree, f: &crate::flags::Flag) -> String {
     let kind = head.split_once(' ').map_or(head, |(k, _)| k);
     let words = words_in(&ops::title(t, e));
     let now = if words.is_empty() {
-        kind.to_owned()
+        // What it was called when it was flagged says more than nothing.
+        head.to_owned()
     } else {
         format!("{kind} “{words}”")
     };
@@ -482,6 +486,7 @@ fn items_in(p: &Project, t: &Tree) -> Result<Vec<Item>> {
                 out.push(item(t, &cx, s, e));
             }
         }
+        out.extend(pictures_to_follow(p, t, &cx, s));
     }
     // Buttons on the original screens that open a screen of yours.
     let mine: HashSet<&str> = all
@@ -844,6 +849,20 @@ pub(crate) fn kept_once(p: &Project, text: &str) -> Option<About> {
     serde_json::from_str(&p.read(&once_path(kept)).ok()?).ok()
 }
 
+pub(crate) fn live_path(kept: &str) -> String {
+    kept.replace(".slint", ".live")
+}
+
+/// The parts that were live in the wallet, in the first form of the copy whose
+/// source is `text`; `None` for a copy made before Studio kept them.
+pub(crate) fn kept_live(p: &Project, text: &str) -> Option<live::Parts> {
+    let kept = text.lines().find_map(|l| l.strip_prefix(COPY_KEPT))?.trim();
+    if !kept.starts_with(COPIES_DIR) || kept.contains("..") {
+        return None;
+    }
+    serde_json::from_str(&p.read(&live_path(kept)).ok()?).ok()
+}
+
 /// Of the "once" lines of the copy in `file`, those that are still true: a
 /// line goes when every part it is about is taken away, or has all its sample
 /// words written anew. A copy with no record keeps every line.
@@ -860,7 +879,7 @@ pub(crate) fn still_once(p: &Project, t: &Tree, file: &str, once: Vec<String>) -
     let Some((about, t0, root0, root1, comp)) = read() else {
         return once;
     };
-    let (d, _) = matched(&t0, t, root0, root1);
+    let (d, _) = matched(&t0, t, root0, root1, &|_| None);
     let value = |t: &Tree, e: usize, k: &str| {
         let el = &t.elems[e];
         el.binds
@@ -931,7 +950,7 @@ pub(crate) fn since_base(
     if let (Ok(t0), Ok(e)) = (Tree::load_with(p, &over), t1.find(address)) {
         let roots = match t1.comp_of(e) {
             Some(c) => t0
-                .comp_named(&t1.comps[c].name)
+                .same_comp(t1, c)
                 .map(|c0| (t0.comps[c0].root, t1.comps[c].root)),
             None => t0.find(address).ok().map(|o| (o, e)),
         };
@@ -947,7 +966,7 @@ pub(crate) fn since_base(
                     {
                         used.push(c);
                         todo.push(t1.comps[c].root);
-                        if let Some(c0) = t0.comp_named(&t1.comps[c].name)
+                        if let Some(c0) = t0.same_comp(t1, c)
                             && fp(&t0, t0.comps[c0].root) != fp(t1, t1.comps[c].root)
                         {
                             pairs.push((t0.comps[c0].root, t1.comps[c].root));
@@ -956,7 +975,7 @@ pub(crate) fn since_base(
                 }
             }
             for (o, n) in pairs {
-                let (changes, new) = compare(&t0, t1, o, n);
+                let Compared { changes, new, .. } = compare(&t0, t1, o, n, &|e| live::of(&t0, e));
                 out.extend(changes.into_iter().map(|c| (c.kind.to_owned(), c.text)));
                 for n in new {
                     let added = added(t1, n);
@@ -1104,6 +1123,47 @@ struct Diff<'a> {
     new: Vec<usize>,
     /// The pairs compared, old to new (a part moved and changed is two).
     paired: Vec<(usize, usize)>,
+    /// Grids whose parts changed places: said once, not as rows and columns.
+    turned: Vec<usize>,
+    live: LiveAt<'a>,
+}
+
+/// What a part of the old tree shows that is live.
+type LiveAt<'a> = &'a dyn Fn(usize) -> Option<live::Live>;
+
+/// What a part of the old tree was or held that is live.
+fn lives(t: &Tree, e: usize, live: LiveAt) -> Vec<live::Live> {
+    t.subtree(e).into_iter().filter_map(live).collect()
+}
+
+/// How alike two parts are: what they and the parts in them say of themselves,
+/// in thousandths.
+fn alike(t0: &Tree, o: usize, t1: &Tree, n: usize) -> usize {
+    let says = |t: &Tree, e: usize| -> Vec<String> {
+        std::iter::once(e)
+            .chain(t.subtree(e))
+            .flat_map(|x| {
+                let el = &t.elems[x];
+                let k = key(t, x);
+                (el.binds.iter())
+                    .map(|b| format!("{k} {} {}", b.name, clean(t.text(&el.file, &b.value))))
+                    .chain([k.clone()])
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
+    let (a, mut b) = (says(t0, o), says(t1, n));
+    let all = a.len() + b.len();
+    let both = a
+        .iter()
+        .filter(|x| {
+            b.iter()
+                .position(|y| y == *x)
+                .map(|i| b.swap_remove(i))
+                .is_some()
+        })
+        .count();
+    2000 * both / all.max(1)
 }
 
 impl Diff<'_> {
@@ -1121,7 +1181,7 @@ impl Diff<'_> {
             self.say(
                 "hidden",
                 if h1 {
-                    format!("Hidden: {was}")
+                    format!("Hidden: {}", live::gone(&was, &lives(t0, o, self.live)))
                 } else {
                     format!("Shown again: {now}")
                 },
@@ -1144,6 +1204,11 @@ impl Diff<'_> {
         let picture = t1.base(n) == "Image" || t0.base(o) == "Image";
         for k in names {
             if k == "visible" && h0 != h1 {
+                continue;
+            }
+            if ["row", "col", "rowspan", "colspan"].contains(&k.as_str())
+                && e1.parent.is_some_and(|p| self.turned.contains(&p))
+            {
                 continue;
             }
             let (a, b) = (val(t0, o, &k), val(t1, n, &k));
@@ -1217,10 +1282,12 @@ impl Diff<'_> {
         let (mut i, mut j) = (0, 0);
         let mut same0 = vec![false; a];
         let mut same1 = vec![false; b];
+        let mut same: Vec<(usize, usize)> = vec![];
         while i < a && j < b {
             if f0[i] == f1[j] {
                 same0[i] = true;
                 same1[j] = true;
+                same.push((i, j));
                 i += 1;
                 j += 1;
             } else if l[i + 1][j] >= l[i][j + 1] {
@@ -1232,6 +1299,8 @@ impl Diff<'_> {
         // The rest: the same kind of part, in order, is the part changed.
         let mut used1 = same1.clone();
         let mut left0 = vec![];
+        let mut rest0 = vec![];
+        let mut pairs: Vec<(usize, usize)> = vec![];
         for x in 0..a {
             if same0[x] {
                 continue;
@@ -1241,19 +1310,85 @@ impl Diff<'_> {
                 left0.push(x);
                 continue;
             }
-            match (0..b)
-                .find(|&y| !used1[y] && key(t1, k1[y]) == key(t0, k0[x]) && !f0.contains(&f1[y]))
-            {
-                Some(y) => {
-                    used1[y] = true;
-                    self.pair(k0[x], k1[y]);
-                }
-                None => left0.push(x),
-            }
+            rest0.push(x);
+        }
+        // The most alike first; of two as alike, the first in order. Art put in
+        // is never another part changed.
+        while let Some((_, x, y)) = rest0
+            .iter()
+            .flat_map(|&x| (0..b).map(move |y| (x, y)))
+            .filter(|&(x, y)| {
+                !used1[y]
+                    && key(t1, k1[y]) == key(t0, k0[x])
+                    && art(t0, k0[x]) == art(t1, k1[y])
+                    && !f0.contains(&f1[y])
+            })
+            .map(|(x, y)| (alike(t0, k0[x], t1, k1[y]), x, y))
+            .max_by_key(|&(s, x, y)| (s, std::cmp::Reverse((x, y))))
+        {
+            used1[y] = true;
+            rest0.retain(|&r| r != x);
+            pairs.push((x, y));
+        }
+        left0.extend(rest0);
+        left0.sort_unstable();
+        pairs.sort_unstable();
+        self.turned(o, n, &same, &pairs);
+        for (x, y) in pairs {
+            self.pair(k0[x], k1[y]);
         }
         self.gone.extend(left0.into_iter().map(|x| k0[x]));
         self.new
             .extend((0..b).filter(|&y| !used1[y]).map(|y| k1[y]));
+    }
+}
+
+impl Diff<'_> {
+    /// Parts that changed places and were changed too, and parts of a grid that
+    /// changed places: the rows and columns written on them did, and that is
+    /// one change. `same` are the parts not changed, `pairs` those changed.
+    fn turned(&mut self, o: usize, n: usize, same: &[(usize, usize)], pairs: &[(usize, usize)]) {
+        let (t0, t1) = (self.t0, self.t1);
+        let (k0, k1) = (&t0.elems[o].children, &t1.elems[n].children);
+        let (old, new) = (ops::in_order(t0, o), ops::in_order(t1, n));
+        // Each part as it stands now: where it stood, and whether it is as it was.
+        let mut now: Vec<(usize, usize, bool, usize)> = vec![];
+        for (list, kept) in [(same, true), (pairs, false)] {
+            for &(x, y) in list {
+                let was = old.iter().position(|&e| e == k0[x]);
+                let is = new.iter().position(|&e| e == k1[y]);
+                if let (Some(was), Some(is)) = (was, is) {
+                    now.push((is, was, kept, k1[y]));
+                }
+            }
+        }
+        now.sort_unstable();
+        // The parts that stayed: the most of them in their old order, and one
+        // that is as it was before one that is not. The others moved.
+        let mut best: Vec<(usize, Option<usize>)> = vec![];
+        for (i, &(_, was, kept, _)) in now.iter().enumerate() {
+            let before = (0..i)
+                .filter(|&j| now[j].1 < was)
+                .max_by_key(|&j| best[j].0);
+            let sum = before.map_or(0, |j| best[j].0);
+            best.push((sum + if kept { now.len() + 1 } else { 1 }, before));
+        }
+        let mut at = (0..best.len()).max_by_key(|&i| best[i].0);
+        let mut stayed = vec![false; now.len()];
+        while let Some(i) = at {
+            stayed[i] = true;
+            at = best[i].1;
+        }
+        if stayed.iter().all(|&s| s) {
+            return;
+        }
+        self.turned.push(n);
+        for (&(_, _, _, x), _) in now.iter().zip(&stayed).filter(|(_, s)| !**s) {
+            self.say(
+                "moved",
+                format!("Moved: {}, now {}", ops::title(t1, x), place(t1, x)),
+            );
+        }
     }
 }
 
@@ -1284,7 +1419,13 @@ fn art_file(t: &Tree, e: usize) -> String {
 
 /// The parts of the two, matched: what was changed, what is gone and what is
 /// new, and the parts that only moved.
-fn matched<'a>(t0: &'a Tree, t1: &'a Tree, root0: usize, root1: usize) -> (Diff<'a>, Vec<usize>) {
+fn matched<'a>(
+    t0: &'a Tree,
+    t1: &'a Tree,
+    root0: usize,
+    root1: usize,
+    live: LiveAt<'a>,
+) -> (Diff<'a>, Vec<usize>) {
     let mut d = Diff {
         t0,
         t1,
@@ -1292,6 +1433,8 @@ fn matched<'a>(t0: &'a Tree, t1: &'a Tree, root0: usize, root1: usize) -> (Diff<
         gone: vec![],
         new: vec![],
         paired: vec![],
+        turned: vec![],
+        live,
     };
     d.pair(root0, root1);
     // A part gone in one place and new in another is moved.
@@ -1313,10 +1456,19 @@ fn matched<'a>(t0: &'a Tree, t1: &'a Tree, root0: usize, root1: usize) -> (Diff<
     (d, moved)
 }
 
-/// The changes between two parts, and the parts only the second has.
-fn compare(t0: &Tree, t1: &Tree, root0: usize, root1: usize) -> (Vec<Change>, Vec<usize>) {
-    let (d, moved) = matched(t0, t1, root0, root1);
-    let (gone, new) = (d.gone, d.new);
+/// What two parts differ in.
+struct Compared {
+    changes: Vec<Change>,
+    /// The parts only the second has.
+    new: Vec<usize>,
+    /// Those only the first has.
+    gone: Vec<usize>,
+    paired: Vec<(usize, usize)>,
+}
+
+fn compare(t0: &Tree, t1: &Tree, root0: usize, root1: usize, live: LiveAt) -> Compared {
+    let (d, moved) = matched(t0, t1, root0, root1, live);
+    let (gone, new, paired) = (d.gone, d.new, d.paired);
     let mut changes = d.changes;
     for n in moved {
         changes.push(Change {
@@ -1324,7 +1476,7 @@ fn compare(t0: &Tree, t1: &Tree, root0: usize, root1: usize) -> (Vec<Change>, Ve
             text: format!("Moved: {}, now {}", ops::title(t1, n), place(t1, n)),
         });
     }
-    for o in gone {
+    for &o in &gone {
         if art(t0, o) {
             changes.push(Change {
                 kind: "art",
@@ -1333,11 +1485,122 @@ fn compare(t0: &Tree, t1: &Tree, root0: usize, root1: usize) -> (Vec<Change>, Ve
         } else {
             changes.push(Change {
                 kind: "deleted",
-                text: format!("Deleted: {}", ops::title(t0, o)),
+                text: format!(
+                    "Deleted: {}",
+                    live::gone(&ops::title(t0, o), &lives(t0, o, live))
+                ),
             });
         }
     }
-    (changes, new)
+    Compared {
+        changes,
+        new,
+        gone,
+        paired,
+    }
+}
+
+/// The picture an element shows out of the project's art, by its file's name.
+fn picture_of(p: &Project, t: &Tree, e: usize) -> Option<String> {
+    let el = &t.elems[e];
+    let b = el.binds.iter().find(|b| b.name == "source")?;
+    let src = t.text(&el.file, &b.value).split('"').nth(1)?;
+    let dir = p.manifest().ui.art_dir.rsplit('/').next()?;
+    let (at, name) = src.rsplit_once('/')?;
+    (at.rsplit('/').next() == Some(dir)).then(|| name.to_owned())
+}
+
+/// The pictures of a screen of yours that stand for a live part: the library's
+/// picture of one, or any picture put where a live part was.
+fn pictures_to_follow(p: &Project, t1: &Tree, cx: &Ctx<'_>, s: &Screen) -> Vec<Item> {
+    let Some((root1, file)) = yours_root(t1, s) else {
+        return vec![];
+    };
+    let shown: Vec<(usize, String)> = (t1.subtree(root1).into_iter())
+        .filter(|&e| !hidden_within(t1, e))
+        .filter_map(|e| Some((e, picture_of(p, t1, e)?)))
+        .collect();
+    if shown.is_empty() {
+        return vec![];
+    }
+    let was = live_places(p, t1, &file, root1);
+    shown
+        .into_iter()
+        .filter_map(|(e, name)| {
+            let own = live::picture(&name);
+            // Its row or column, and the one around that.
+            let around: Vec<usize> =
+                std::iter::successors(t1.elems[e].parent, |&q| t1.elems[q].parent)
+                    .take(2)
+                    .collect();
+            // The live part stood there too, or in a row of its own there.
+            let near = |at: usize| {
+                around.contains(&at) || t1.elems[at].parent.is_some_and(|q| around.contains(&q))
+            };
+            let place = (was.iter())
+                .find(|(at, l)| near(*at) && own.as_ref().is_none_or(|o| o.follows == l.follows))
+                .map(|(_, l)| l);
+            let mut wants = match (&own, place) {
+                (Some(o), _) => format!(
+                    "needs code: it is a fixed picture of a {}, and has to follow {}.",
+                    o.what, o.follows
+                ),
+                (None, Some(l)) => format!(
+                    "a fixed picture, put in near where the live {} was taken away. If it stands for that, it needs code and has to follow {}; if not, it needs none.",
+                    l.what, l.follows
+                ),
+                (None, None) => return None,
+            };
+            if let (Some(_), Some(l)) = (&own, place) {
+                wants += &format!(" It stands in the place of the live {}.", l.what);
+            }
+            let words = name
+                .rsplit_once('.')
+                .map_or(&*name, |n| n.0)
+                .replace('-', " ");
+            Some(Item {
+                kind: "Picture".into(),
+                element: format!("Picture “{words}”"),
+                words,
+                wants,
+                flag: None,
+                ..item(t1, cx, s, e)
+            })
+        })
+        .collect()
+}
+
+/// Where live parts of a copy were taken away or hidden: the part around each,
+/// as it is now, and what it was.
+fn live_places(p: &Project, t1: &Tree, file: &str, root1: usize) -> Vec<(usize, live::Live)> {
+    let read = || {
+        let kept = kept_live(p, &t1.files.get(file)?.text)?;
+        let comp = &t1.comps[t1.elems[root1].comp].name;
+        let base = first_form(p, t1, file, comp)?;
+        let t0 = Tree::load_with(p, &BTreeMap::from([(p.ui_rel(file), base)])).ok()?;
+        let root0 = t0.comps[t0.comp_named(comp)?].root;
+        Some((kept, t0, root0))
+    };
+    let Some((kept, t0, root0)) = read() else {
+        return vec![];
+    };
+    let live = |e: usize| kept.get(&within(&t0, e)).cloned();
+    let c = compare(&t0, t1, root0, root1, &live);
+    let now = |o: usize| c.paired.iter().find(|x| x.0 == o).map(|x| x.1);
+    let hidden = (c.paired.iter())
+        .filter(|&&(o, n)| ops::is_hidden(t1, n) && !ops::is_hidden(&t0, o))
+        .map(|x| x.0);
+    (c.gone.iter().copied().chain(hidden))
+        .filter_map(|o| Some((now(t0.elems[o].parent?)?, o)))
+        .flat_map(|(at, o)| lives(&t0, o, &live).into_iter().map(move |l| (at, l)))
+        .collect()
+}
+
+/// An element's place in its component: `/0.2.1`, or nothing for the root.
+fn within(t: &Tree, e: usize) -> String {
+    (t.address(e).split_once('#'))
+        .and_then(|(_, part)| part.find('/').map(|i| part[i..].to_owned()))
+        .unwrap_or_default()
 }
 
 fn added(t1: &Tree, n: usize) -> Change {
@@ -1417,7 +1680,8 @@ pub fn differences(p: &Project, screen: &str) -> Result<Differences> {
             known: false,
             original: orig.id.clone(),
             changes,
-            todo: vec![],
+            todo: pictures_to_follow(p, &t1, &cx, s),
+            gone_unknown: true,
         });
     };
     let mut over = BTreeMap::new();
@@ -1430,7 +1694,17 @@ pub fn differences(p: &Project, screen: &str) -> Result<Differences> {
         ))
     })?;
     let root0 = t0.comps[c0].root;
-    let (on_copy, new) = compare(&t0, &t1, root0, root1);
+    let kept = (t1.files.get(&file)).and_then(|f| kept_live(p, &f.text));
+    let live = |e: usize| kept.as_ref()?.get(&within(&t0, e)).cloned();
+    let Compared {
+        changes: on_copy,
+        new,
+        ..
+    } = compare(&t0, &t1, root0, root1, &live);
+    let gone_unknown = kept.is_none()
+        && on_copy
+            .iter()
+            .any(|c| ["deleted", "hidden"].contains(&c.kind));
     // What the original already had when the copy was made comes first.
     let mut changes = before(p, &t1, orig, &file);
     changes.extend(on_copy);
@@ -1452,11 +1726,13 @@ pub fn differences(p: &Project, screen: &str) -> Result<Differences> {
         }
         changes.push(added(&t1, n));
     }
+    todo.extend(pictures_to_follow(p, &t1, &cx, s));
     Ok(Differences {
         known: true,
         original: orig.id.clone(),
         changes,
         todo,
+        gone_unknown,
     })
 }
 
@@ -1621,8 +1897,13 @@ pub fn work_order(
         }
     }
     md.push_str("\n## To-do: added parts that need code\n\n");
+    if d.gone_unknown {
+        md.push_str("This copy was made before Studio kept which of its parts are live. Check each part listed above as deleted or hidden: if it follows the wallet, what stands in its place needs code.\n\n");
+    }
     if d.todo.is_empty() {
-        md.push_str("None: nothing added to the copy needs code.\n\n");
+        if !d.gone_unknown {
+            md.push_str("None: nothing added to the copy needs code.\n\n");
+        }
     } else {
         md.push_str("These parts are new: build them as new code, not as a change to the original's code.\n\n");
     }

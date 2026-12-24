@@ -4,8 +4,8 @@
 
 use mr_gui::shell;
 use mr_gui::ui::{
-    ActionBridge, AppWindow, BalanceBridge, CreateBridge, HelpBridge, NodeBridge, OverviewBridge,
-    RestoreBridge, Route, SaveLoadBridge, SendBridge, ShellBridge, YourScreens,
+    ActionBridge, AppWindow, BalanceBridge, CreateBridge, HelpBridge, KitsBridge, NodeBridge,
+    OverviewBridge, RestoreBridge, Route, SaveLoadBridge, SendBridge, ShellBridge, YourScreens,
 };
 use slint::ComponentHandle;
 
@@ -61,6 +61,8 @@ fn multi_read(
             time_axis: vec![],
         },
         set_id: "2137a84b584e5429".to_owned(),
+        // Every coin of the sample is in `wallets`.
+        complete: true,
     }
 }
 
@@ -104,7 +106,10 @@ fn sample_dashboard(app: &AppWindow) {
     let balance = app.global::<BalanceBridge>();
     balance.set_balance_title("Family Refugium".into());
     balance.set_has_sums(true);
-    balance.set_total_line("0.85000000 sBTC".into());
+    balance.set_total_line("Total in this Refugium: 0.85000000 sBTC".into());
+    balance.set_total_head("Total in this Refugium".into());
+    balance.set_total_figure("0.85000000 sBTC".into());
+    balance.set_total_tail("".into());
     app.global::<NodeBridge>().set_synced(true);
     balance.set_enter_label("".into());
     balance.set_read_line("Illustrative signet read".into());
@@ -552,6 +557,12 @@ fn sample_words(app: &AppWindow, needs: &[Need]) {
         .collect();
         b.set_picker_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
     }
+    if on("KitsBridge", "save-open") {
+        let k = app.global::<KitsBridge>();
+        k.set_save_field_label(refugium_view::create::SAVE_FIELD_LABEL.into());
+        let page = refugium_view::kits::files::page_file_name("2137a84b584e5429", "Heir");
+        k.set_save_path(format!("/home/you/{page}").into());
+    }
     let c = app.global::<CreateBridge>();
     c.set_ready_shown(false);
     if on("CreateBridge", "public-kit-open") {
@@ -610,6 +621,7 @@ fn close_all(app: &AppWindow) {
         ("BalanceBridge", "picker-open"),
         ("SendBridge", "save-open"),
         ("ActionBridge", "save-open"),
+        ("KitsBridge", "save-open"),
     ] {
         set(app, g, p, "false");
     }
@@ -665,6 +677,7 @@ fn set(app: &AppWindow, g: &str, p: &str, v: &str) -> Option<()> {
         ("BalanceBridge", "picker-open") => app.global::<BalanceBridge>().set_picker_open(on),
         ("SendBridge", "save-open") => app.global::<SendBridge>().set_save_open(on),
         ("ActionBridge", "save-open") => app.global::<ActionBridge>().set_save_open(on),
+        ("KitsBridge", "save-open") => app.global::<KitsBridge>().set_save_open(on),
         _ => return None,
     }
     Some(())

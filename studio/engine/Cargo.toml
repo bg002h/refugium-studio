@@ -20,3 +20,8 @@ sha2 = "0.10"
 imagesize = "0.15"
 unicode-normalization = "0.1.25"
 toml = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+slint = { workspace = true }
+slint-interpreter = { workspace = true }
+i-slint-backend-testing = { workspace = true }

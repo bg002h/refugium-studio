@@ -7,6 +7,9 @@ use std::process::Command;
 
 use studio_engine::Project;
 
+/// A file of the wallet's core that a test may write.
+pub const CORE_FILE: &str = "crates/refugium-view/src/p0_fixture.rs";
+
 pub fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }

@@ -402,6 +402,22 @@ fn clear_find_scrolls_to_selection() {
     in_sight(&win, &title);
 }
 
+/// Return in the Width or the colour field of a picture does what "Change the
+/// art" does.
+#[test]
+fn return_applies_a_width_and_a_colour() {
+    let ui = include_str!("../ui/studio.slint");
+    let does =
+        "Studio.set-art(Studio.art-width, Studio.art-align, Studio.art-color, Studio.art-hex);";
+    for field in ["text <=> Studio.art-width;", "text <=> Studio.art-hex;"] {
+        let line = ui.lines().find(|l| l.contains(field)).unwrap();
+        assert!(
+            line.contains(&format!("accepted => {{ if (!Studio.busy) {{ {does} }} }}")),
+            "{line}"
+        );
+    }
+}
+
 #[test]
 fn colour_box_matches_part() {
     let p = project("colour");
@@ -676,4 +692,111 @@ fn window_builds_a_change_made_while_a_build_fails() {
         settle();
     }
     drop(win);
+}
+
+/// The pill "Open to heir" in a cell of the Dashboard's grid.
+const PILL: &str = "dashboard/grid.slint#GridCell/3.6.0";
+
+/// Hiding a warning in the window asks for a reason and leaves the same record
+/// as the command line, whatever colour the app draws its words in.
+#[test]
+fn hiding_a_warning_asks_for_the_reason() {
+    let p = project("hide-warning");
+    // As the app says a click on the pill: its text, and the uses around it.
+    let t = studio_engine::slint_tree::Tree::load(&p).unwrap();
+    let pill = t.elems[t
+        .comp_of(t.find(PILL).unwrap())
+        .map(|c| t.comps[c].root)
+        .unwrap()]
+    .comp;
+    let text = (0..t.elems.len())
+        .find(|&e| t.elems[e].comp == pill && studio_engine::flags::is_text(&t, e))
+        .map(|e| t.address(e))
+        .unwrap();
+    let _win = window(&p);
+    let was = std::fs::read(p.ui("dashboard/grid.slint")).unwrap();
+    ui(|u| {
+        u.event(&json!({"ev": "click", "pick": 0, "chain": [
+            {"address": PILL, "title": "“Open to heir” (part)", "rect": [1]}],
+            "texts": [{"text": "Open to heir", "at": [text, PILL], "amber": false}]}))
+    });
+    settle();
+    ui(Ui::hide);
+    until("asked", |u| u.g().get_asking() && !u.busy);
+    assert_eq!(std::fs::read(p.ui("dashboard/grid.slint")).unwrap(), was);
+    ui(|u| u.g().set_reason("a test of the map".into()));
+    ui(Ui::ask_made);
+    settle();
+    let by = |p: &Project| {
+        let s = std::fs::read_to_string(p.path(".studio/overrides.json")).unwrap();
+        let v: Vec<Value> = serde_json::from_str(&s).unwrap();
+        v.into_iter()
+            .map(|r| (r["path"].clone(), r["kind"].clone()))
+            .collect::<Vec<_>>()
+    };
+    let window = by(&p);
+    assert_eq!(window.len(), 1);
+    assert_eq!(window[0].1, "warning-hidden");
+    // The command line leaves the same.
+    let q = project("hide-warning-cli");
+    let r = q.clone().with_override(
+        "a test of the map".into(),
+        studio_engine::overrides::Via::Cli,
+    );
+    ops::hide(&r, PILL).unwrap();
+    assert_eq!(by(&q), window);
+}
+
+/// Undo of a copy on show goes back to the screen it was made from.
+#[test]
+fn undo_of_a_copy_goes_back_to_its_screen() {
+    let p = project("undo-copy");
+    let _win = window(&p);
+    ui(|u| u.jump("round-send"));
+    settle();
+    ui(|u| u.copy("round-send".into(), "Three".into(), None));
+    until("the copy is on show", |u| {
+        !u.busy && u.cur == "your-three" && u.screens.iter().any(|s| s.id == "your-three")
+    });
+    settle();
+    ui(Ui::undo);
+    until("back", |u| !u.busy && u.cur != "your-three");
+    settle();
+    assert_eq!(ui(|u| u.cur.clone()), "round-send");
+    let said = std::fs::read_to_string(projects::run_dir(&p).join("said.log")).unwrap();
+    let last = said.lines().rfind(|l| l.contains(r#""cmd":"go""#)).unwrap();
+    assert!(last.contains(r#""id":"round-send""#), "{last}");
+}
+
+/// Words that live in the core say so before anything is typed.
+#[test]
+fn core_words_say_so_before_typing() {
+    let p = project("core-words");
+    let file = common::CORE_FILE;
+    let words = "Fixture words of the core";
+    let src = format!("pub const P0_FIXTURE: &str = \"{words}\";\n");
+    std::fs::write(p.path(file), src).unwrap();
+    let t = studio_engine::slint_tree::Tree::load(&p).unwrap();
+    let e = (0..t.elems.len())
+        .find(|&e| {
+            let b = &t.elems[e].binds;
+            b.iter()
+                .any(|b| t.text(&t.elems[e].file, &b.value) == "NodeBridge.launch-error")
+        })
+        .unwrap();
+    let a = t.address(e);
+    let win = window(&p);
+    let click = |text: &str| {
+        let v = json!({"ev": "click", "pick": 0,
+            "chain": [{"address": a, "title": "text", "rect": [1]}],
+            "texts": [{"text": text, "at": [a], "amber": false}]});
+        ui(|u| u.event(&v));
+        settle();
+        pause();
+    };
+    let say = "These words live in the wallet's core, and Studio never changes the core. Type the words you want: the button writes a core work order for the wallet team, and the app stays as it is.";
+    click(words);
+    assert_eq!(labelled(&win, say).len(), 1, "not said");
+    assert_eq!(labelled(&win, "Write a core work order").len(), 1);
+    assert!(labelled(&win, "Change the words").is_empty());
 }

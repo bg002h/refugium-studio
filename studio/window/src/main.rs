@@ -99,6 +99,8 @@ struct Ui {
     /// What the other copies of it in its row say.
     others: Vec<String>,
     gone: Vec<String>,
+    /// What the parts beside it, and beside the parts around it, say now.
+    near: Vec<(String, String)>,
     /// The parts around the selected one, from the window inwards, and those
     /// in it under the last click: address, name, place.
     trail: Vec<(String, String, Value)>,
@@ -134,6 +136,8 @@ struct Ui {
     asking: Option<ask::Asking>,
     /// What an edit's caller moved before asking for it.
     prior: Option<ask::Before>,
+    /// The screen each copy was made from, kept when the copy goes.
+    came_from: HashMap<String, String>,
     /// Counts Reviews asked for, so a late answer is dropped.
     review_run: u64,
     /// The screens that can be put in the app's own screens.
@@ -187,6 +191,7 @@ fn text_row(t: &ops::TextItem) -> TextRow {
         when: (&t.when).into(),
         place: (&t.place).into(),
         program: t.program,
+        core: t.core,
         places: rows(t.same.iter().map(|s| line(&s.place, &s.id, "")).collect()),
         unsure: t.unsure,
         count: t.same.len() as i32,
@@ -264,9 +269,16 @@ impl Ui {
         if let Some(found) = fresh.review {
             self.reviewed(&found);
         }
-        let go = self.goto.take();
+        let mut go = self.goto.take();
+        if go.is_none() && !self.cur.is_empty() && !self.screens.iter().any(|s| s.id == self.cur) {
+            // The screen on show went with the edit (Undo of a copy).
+            let to = self.behind();
+            self.cur.clone_from(&to);
+            self.selected = None;
+            go = Some(to);
+        }
         let mut say = o.message.clone();
-        for f in &o.flags {
+        for f in o.told() {
             let words = f
                 .split_once(studio_engine::flags::CODE_LINE)
                 .map_or(f.as_str(), |x| x.0);
@@ -298,6 +310,27 @@ impl Ui {
                 self.say(&e.0, true);
             }
         }
+    }
+
+    /// Where the screen of yours at `route` was copied from, when it is a copy.
+    fn made_from(&self, route: &str) -> Option<yours::CopyOf> {
+        let slug = route.strip_prefix("your-")?;
+        let file = format!("{}{slug}.slint", self.p.manifest().yours_slash());
+        yours::copy_in(&std::fs::read_to_string(self.p.ui(&file)).ok()?)
+    }
+
+    /// The screen a copy that is gone was made from; Start with none known.
+    fn behind(&self) -> String {
+        let mut at = &self.cur;
+        // A copy of a copy: the first one that is still there.
+        for _ in 0..=self.came_from.len() {
+            match self.came_from.get(at) {
+                Some(s) if self.screens.iter().any(|x| x.id == *s) => return s.clone(),
+                Some(s) => at = s,
+                None => break,
+            }
+        }
+        "start".into()
     }
 
     /// Bring the app to the source as it is now.
@@ -357,10 +390,16 @@ impl Ui {
             let taken_back = undo && r.is_err() && journal::stamp(p) == made;
             let r = match r {
                 Err(e) if taken_back => {
-                    let _ = ops::undo(p);
-                    Err(format!(
-                        "The app would not build with that, so it was taken back. {e}"
-                    ))
+                    let _ = ops::take_back(p);
+                    let other = studio_engine::check::NOT_THE_EDIT;
+                    Err(match e.strip_prefix(other) {
+                        Some(e) => format!(
+                            "{other}. Studio could not check the edit, so it was taken back{e}"
+                        ),
+                        None => format!(
+                            "The app would not build with that, so it was taken back. {e}"
+                        ),
+                    })
                 }
                 Err(e) if undo => Err(format!(
                     "The app would not build. The project changed meanwhile, so nothing was taken back. {e}"
@@ -553,6 +592,9 @@ impl Ui {
                 self.shown = texts(v);
                 self.others = serde_json::from_value(v["others"].clone()).unwrap_or_default();
                 self.gone = gone(v);
+                let near: std::collections::BTreeMap<String, String> =
+                    serde_json::from_value(v["beside"].clone()).unwrap_or_default();
+                self.near = near.into_iter().collect();
                 // The Add tab stays: a click there chooses where a piece goes.
                 if v["ev"] == "click" && self.g().get_tab() > 1 && self.g().get_tab() != 5 {
                     self.g().set_tab(0);
@@ -711,12 +753,16 @@ impl Ui {
         let Some(a) = self.selected.clone() else {
             return;
         };
-        let gone = self.gone.clone();
+        let (gone, near) = (self.gone.clone(), self.near.clone());
         let chain = self.through();
         self.edit(move |p| {
             own::here(p, &chain, Aim::Part(&a), |p, h| {
                 let gone: Vec<String> = gone.iter().map(|g| h.address(g)).collect();
-                ops::reorder(p, &h.address(&a), later, &gone)
+                let near: Vec<(String, String)> = near
+                    .iter()
+                    .map(|(a, w)| (h.address(a), w.clone()))
+                    .collect();
+                ops::reorder_seen(p, &h.address(&a), later, &gone, &near)
             })
         });
     }
@@ -825,6 +871,11 @@ impl Ui {
         self.promotable = l.promotable;
         // The old stand-in pages last of the originals, then Your screens.
         self.screens.sort_by_key(|s| (s.yours, s.kind == "old"));
+        for s in self.screens.iter().filter(|s| s.yours) {
+            if let Some(c) = self.made_from(&s.route) {
+                self.came_from.insert(s.id.clone(), c.from);
+            }
+        }
         let kinds: HashMap<&str, &str> =
             self.screens.iter().map(|s| (&*s.title, &*s.kind)).collect();
         self.ways = l
@@ -1043,14 +1094,7 @@ impl Ui {
         g.set_screen_yours(s.yours);
         g.set_can_promote(self.promotable.contains(&s.id));
         g.set_screen_why_not(if s.yours { "" } else { yours::ORIGINAL }.into());
-        let copied = s
-            .route
-            .strip_prefix("your-")
-            .and_then(|slug| {
-                let yours = self.p.manifest().yours_slash();
-                std::fs::read_to_string(self.p.ui(&format!("{yours}{slug}.slint"))).ok()
-            })
-            .and_then(|text| yours::copy_in(&text));
+        let copied = self.made_from(&s.route);
         let title = |id: &str| {
             self.screens
                 .iter()
@@ -1130,8 +1174,9 @@ impl Ui {
             return;
         };
         let (shown, others) = (self.shown.clone(), self.others.clone());
+        let gone = self.gone.clone();
         self.job(move |p, c| {
-            let r = c.info(p, &a, &shown, &others);
+            let r = c.info(p, &a, &shown, &others, &gone);
             Box::new(move |u: &mut Ui| {
                 if u.selected.as_deref() != Some(&a) {
                     return;
@@ -1195,6 +1240,11 @@ impl Ui {
             ));
         }
         g.set_part_shared(shared.join(".\n").into());
+        g.set_art_shows(if on_yours {
+            "The picture will show in 1 place, on this screen only.".into()
+        } else {
+            (&i.art_shows).into()
+        });
         g.set_part_flags(rows(i.flags.iter().map(|f| flag_row(f, "")).collect()));
         // On a screen of yours, words kept in an original get no "everywhere":
         // a change there changes this screen only (`own::here`).
@@ -1997,6 +2047,8 @@ fn wire_up(win: &StudioWindow) {
         later(move |u| {
             u.prior = Some((u.cur.clone(), u.selected.clone()));
             let cur = std::mem::replace(&mut u.cur, "start".into());
+            // The app showed it: it shows Start now.
+            u.goto = Some(u.cur.clone());
             u.edit(move |p| yours::delete_screen(p, &cur));
         });
     });
@@ -2280,6 +2332,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     win.show()?;
     // The app closes with Studio, not the other way round.
     slint::run_event_loop()?;
+    // An edit that is being looked at is in the files: it is made or put back
+    // before Studio ends.
+    let (done, ended) = std::sync::mpsc::channel();
+    with(|u| {
+        u.job(move |_, _| {
+            let _ = done.send(());
+            Box::new(|_| {})
+        });
+    });
+    // No limit of its own: an edit is looked at more than once, each time with its
+    // own limit, and leaving in between would leave an unchecked edit in the files.
+    let _ = ended.recv();
     with(|u| {
         if let Some(mut a) = u.app.take() {
             a.stop();
@@ -2333,6 +2397,7 @@ fn open(win: &StudioWindow, p: Project, name: &str, said: Option<&str>) {
         shown: vec![],
         others: vec![],
         gone: vec![],
+        near: vec![],
         trail: vec![],
         style_was: StyleBoxes::default(),
         art_was: ArtBoxes::default(),
@@ -2356,6 +2421,7 @@ fn open(win: &StudioWindow, p: Project, name: &str, said: Option<&str>) {
         named: String::new(),
         asking: None,
         prior: None,
+        came_from: HashMap::new(),
         review_run: 0,
         promotable: HashSet::new(),
     };

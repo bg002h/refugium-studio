@@ -8,7 +8,7 @@ export struct WayRow { on: string, control: string, how: string, address: string
 export struct LineRow { text: string, address: string, small: string }
 // One line of "Needs a decision", with the buttons it has.
 export struct NeedRow { text: string, path: string, address: string, keep: bool, back: bool, core: bool }
-export struct TextRow { id: string, words: string, when: string, place: string, program: bool, places: [LineRow], count: int, unsure: bool, values: string }
+export struct TextRow { core: bool, id: string, words: string, when: string, place: string, program: bool, places: [LineRow], count: int, unsure: bool, values: string }
 // One name in the line of parts around the selected one.
 export struct Crumb { text: string, address: string, current: bool }
 export struct ArtRow { id: string, name: string, thumb: image, older: bool, group: string, picked: bool }
@@ -104,6 +104,8 @@ export global Studio {
     // Counts up when Ctrl+W asks for the first Words box.
     in-out property <int> words-ping;
     in property <string> part-shared;
+    // In how many places a picture put at the part will show.
+    in property <string> art-shows;
     callback hide();
     callback show(string);
     callback earlier();
@@ -397,6 +399,10 @@ component TextCard inherits Card {
     in property <int> ping: Studio.words-ping;
     changed ping => { if (root.first) { edit.focus(); } }
     if item.when != "": Soft { text: "Shows " + item.when; }
+    if item.core: Soft {
+        text: "These words live in the wallet's core, and Studio never changes the core. Type the words you want: the button writes a core work order for the wallet team, and the app stays as it is.";
+        color: Ink.amber;
+    }
     edit := TextEdit {
         height: 76px;
         text: item.words;
@@ -419,17 +425,17 @@ component TextCard inherits Card {
     }
     Row {
         if !item.unsure: Act {
-            text: item.count > 0 ? "Change it here" : "Change the words";
+            text: item.core ? "Write a core work order" : item.count > 0 ? "Change it here" : "Change the words";
             why: root.why;
             clicked => { Studio.set-text(item.id, edit.text, false); }
         }
-        if item.count > 0: Act {
+        if item.count > 0 && !item.core: Act {
             text: item.unsure ? "Change them all (" + item.count + " places)" : "Change it everywhere (" + (item.count + 1) + " places)";
             why: root.why;
             clicked => { Studio.set-text(item.id, edit.text, true); }
         }
     }
-    Soft { text: (item.unsure ? "" : item.place) + (item.program ? "\nSet by the program: the app restarts after a change (some seconds)." : ""); }
+    Soft { text: (item.unsure ? "" : item.place) + (item.program && !item.core ? "\nSet by the program: the app restarts after a change (some seconds)." : ""); }
     if item.count > 0 && !item.unsure: VerticalLayout {
         Soft { text: "The same words are also in:"; }
         for p in item.places: Soft { text: p.text; }
@@ -613,7 +619,7 @@ component PartTab inherits Scroller {
             title: Studio.art-kind;
             if Studio.art-own || Studio.art-width != "": Row {
                 VerticalLayout { alignment: center; Words { text: "Width"; } }
-                LineEdit { width: 80px; text <=> Studio.art-width; }
+                LineEdit { width: 80px; text <=> Studio.art-width; accepted => { if (!Studio.busy) { Studio.set-art(Studio.art-width, Studio.art-align, Studio.art-color, Studio.art-hex); } } }
                 if Studio.art-aligns: VerticalLayout { alignment: center; Words { text: "Place"; } }
                 if Studio.art-aligns: ComboBox { width: 100px; model: ["left", "center", "right"]; current-index <=> Studio.art-align; }
             }
@@ -621,7 +627,7 @@ component PartTab inherits Scroller {
                 VerticalLayout { alignment: center; Words { text: "Colour"; } }
                 ComboBox { width: 150px; model: Studio.art-colors; current-index <=> Studio.art-color; }
                 VerticalLayout { alignment: center; Words { text: "or number"; } }
-                LineEdit { width: 110px; text <=> Studio.art-hex; accessible-label: "Colour number"; }
+                LineEdit { width: 110px; text <=> Studio.art-hex; accessible-label: "Colour number"; accepted => { if (!Studio.busy) { Studio.set-art(Studio.art-width, Studio.art-align, Studio.art-color, Studio.art-hex); } } }
             }
             Row {
                 Act { text: "Change the art"; why: Studio.wait(); clicked => { Studio.set-art(Studio.art-width, Studio.art-align, Studio.art-color, Studio.art-hex); } }
@@ -688,6 +694,7 @@ component ArtTab inherits VerticalLayout {
         spacing: 6px;
         Words { text: Studio.art-picked == "" ? "No picture is chosen." : "Chosen: " + Studio.art-picked + (Studio.has-part ? ".  Place: " + Studio.part-title : ".  Click a part of the app to say where."); overflow: elide; wrap: no-wrap; }
         if Studio.has-part && Studio.art-picked == "": Soft { text: "Selected in the app: " + Studio.part-title; }
+        if Studio.has-part && Studio.art-shows != "": Soft { text: Studio.art-shows; }
         Soft {
             text: root.put-why != "" ? "Grey now: " + root.put-why : !Studio.has-art ? "“Replace the picture” is grey: the selected part is not a picture. Click a picture in the app." : "";
             visible: self.text != "";

@@ -137,6 +137,23 @@ fn set_base(dir: &Path, slug: &str, to: &str) -> Result<()> {
     Ok(())
 }
 
+/// A folder other than `dir` that has `branch` checked out. A folder that was
+/// deleted holds nothing.
+fn held_elsewhere(at: &Path, branch: &str, dir: &Path) -> Result<Option<PathBuf>> {
+    let mine = dir.canonicalize().ok();
+    let list = git_in(at, &["worktree", "list", "--porcelain", "-z"])?;
+    let mut folder = None;
+    for line in list.split('\0') {
+        if let Some(path) = line.strip_prefix("worktree ") {
+            folder = Path::new(path).canonicalize().ok();
+        } else if line.strip_prefix("branch ") == Some(branch) && folder.is_some() && folder != mine
+        {
+            return Ok(folder);
+        }
+    }
+    Ok(None)
+}
+
 fn open_project(repo: &Path, name: &str) -> Result<(Project, Option<String>)> {
     let name = versions::check_name(name)?;
     let repo = repo
@@ -145,11 +162,18 @@ fn open_project(repo: &Path, name: &str) -> Result<(Project, Option<String>)> {
     let head = source_head(&repo)?;
     let dir = projects_dir().join(&name);
     let slug = crate::art::slug(&name);
-    if dir.join(".git").exists() {
-        return bring_in(&dir, &name, &head);
-    }
     let branch = format!("studio/project/{name}");
     let known = format!("refs/heads/{branch}");
+    let there = dir.join(".git").exists();
+    if let Some(other) = held_elsewhere(if there { &dir } else { &repo }, &known, &dir)? {
+        return err(format!(
+            "The project “{name}” is open in another projects folder: {}. Nothing was changed.",
+            other.display()
+        ));
+    }
+    if there {
+        return bring_in(&dir, &name, &head);
+    }
     let existed = commit_at(&repo, &known)?.is_some();
     if !existed {
         check_slug(&repo, &name)?;

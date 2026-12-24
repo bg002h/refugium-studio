@@ -1080,7 +1080,7 @@ fn the_part_panel_promise_and_the_hide_come_from_one_function() {
     let t = Tree::load(&p).unwrap();
     let ix = RustIndex::load(&p).unwrap();
     let screens = screens::list(&p, &t).unwrap();
-    assert_eq!(screens.len(), 67, "the number of screens");
+    assert_eq!(screens.len(), 68, "the number of screens");
     let rows: Vec<String> = BANNER.iter().map(|s| (*s).to_owned()).collect();
     let mut flagged = 0;
     for e in (0..t.elems.len()).filter(|&e| !t.comps[t.elems[e].comp].is_global) {
@@ -2199,8 +2199,58 @@ fn a_copy_of_every_original_screen_builds_and_nothing_in_it_reaches_wallet_code(
         }
         let c = yours::copy_of(&p, "your-the-copy").unwrap();
         assert_eq!(c.from, s.id);
+        // What the copying itself altered is no change of the holder's.
+        let d = studio_engine::export::differences(&p, "your-the-copy").unwrap();
+        let d: Vec<String> = d.changes.into_iter().map(|c| c.text).collect();
+        assert!(d.is_empty(), "{}: {d:#?}", s.id);
         ops::undo(&p).unwrap();
     }
+}
+
+/// What a screen reader says of a part needs the part's role, whatever the part
+/// is made of: the copy has both or neither. A role is kept also where another
+/// part's own property has its name.
+#[test]
+fn a_copy_has_what_a_screen_reader_says_only_with_its_role() {
+    let p = project("yours-copy-said");
+    let file = p.ui("start.slint");
+    let was = std::fs::read_to_string(&file).unwrap();
+    let mark = "    callback arrived();\n";
+    assert_eq!(was.matches(mark).count(), 1);
+    // A piece the copy uses as it is, a part made of it that the copy takes
+    // apart, and a part whose own property is called as a role is.
+    let parts = "export component ZzPlain inherits Rectangle { in property <bool> on; }
+component ZzTip inherits ZzPlain {
+    in property <string> spoken;
+    background: NodeBridge.synced ? red : blue;
+    accessible-role: text;
+    accessible-label: root.spoken;
+}
+component ZzHas inherits Rectangle {
+    in property <string> text: NodeBridge.synced ? \"a\" : \"b\";
+}
+export component StartScreen ";
+    let uses = "    ZzHas { }
+    ZzTip { spoken: \"zz tip\"; }
+    ZzPlain { accessible-role: text; accessible-label: \"zz plain\"; }
+";
+    let now = was
+        .replace(mark, &format!("{mark}{uses}"))
+        .replace("export component StartScreen ", parts);
+    std::fs::write(&file, now).unwrap();
+    copy::copy_screen(&p, "start", "Said", None).unwrap();
+    let t = Tree::load(&p).unwrap();
+    let said: Vec<Vec<&str>> = (t.elems.iter())
+        .filter(|e| e.file == "yours/said.slint" && e.type_name == "ZzPlain")
+        .map(|e| {
+            ["accessible-role", "accessible-label"]
+                .iter()
+                .filter_map(|n| e.binds.iter().find(|b| b.name == *n))
+                .map(|b| t.text(&e.file, &b.value).trim_matches(['(', ')']))
+                .collect()
+        })
+        .collect();
+    assert_eq!(said, [["text", "\"zz tip\""], ["text", "\"zz plain\""]]);
 }
 
 #[test]
@@ -2341,6 +2391,7 @@ fn the_copy_follows_what_the_app_shows() {
             at: vec![t.address(words)],
             field: false,
         }],
+        ..Seen::default()
     };
     copy::copy_screen(&p, "start", "Start again", Some(&seen)).unwrap();
     let text = std::fs::read_to_string(p.ui("yours/start-again.slint")).unwrap();
@@ -2468,6 +2519,7 @@ fn a_copy_takes_the_words_a_piece_shows_and_selectable_text_is_not_a_field() {
             at: vec![t.address(title)],
             field: false,
         }],
+        ..Seen::default()
     };
     copy::copy_screen(&p, "round-send", "Send look", Some(&seen)).unwrap();
     let file = "yours/send-look.slint";
@@ -3535,7 +3587,9 @@ fn manifest_bad_values_refuse_project() {
         "{e}"
     );
     assert_eq!(e.lines().count(), 1, "{e}");
-    let cases: Vec<(&str, Box<dyn Fn(String) -> String>, String)> = vec![
+    // The project's name, the plant, and what Studio says.
+    type Case<'a> = (&'a str, Box<dyn Fn(String) -> String>, String);
+    let cases: Vec<Case> = vec![
         (
             "m-type",
             Box::new(move |t| swap(&t, dir, "dir = 3")),
@@ -3687,10 +3741,7 @@ fn couplings_follow_a_changed_manifest() {
     // words.dirs and words.skip_reach, in what reaches a screen.
     let broken = p.path("w/bridge/zz_skip.rs");
     std::fs::write(&broken, "not Rust {").unwrap();
-    let e = reach::reach(&p, &t)
-        .err()
-        .expect("reach walks words.dirs")
-        .0;
+    let e = reach::reach(&p, &t).expect_err("reach walks words.dirs").0;
     assert!(e.contains("zz_skip.rs"), "{e}");
     let q = set_manifest(&p, "\"tests.rs\"]", "\"tests.rs\", \"zz_skip.rs\"]");
     reach::reach(&q, &Tree::load(&q).unwrap()).expect("words.skip_reach");
@@ -3908,7 +3959,7 @@ fn listed_ids(p: &Project) -> Vec<String> {
 fn screens_leave_out_the_host_of_your_screens() {
     let p = project("host-not-listed");
     let want = listed_ids(&p);
-    assert_eq!(want.len(), 67);
+    assert_eq!(want.len(), 68);
     let t = Tree::load(&p).unwrap();
     let mut got: Vec<String> = screens::list(&p, &t)
         .unwrap()
@@ -4251,6 +4302,50 @@ fn open_again(src: &Path, name: &str) -> Option<String> {
     studio_engine::projects::open_or_make(src, name).unwrap().1
 }
 
+/// `rw-studio-project-name-reused`: a second projects folder asks for a name
+/// whose branch is checked out in the first.
+#[test]
+fn a_branch_open_in_another_projects_folder_is_not_opened() {
+    let src = source_repo("reused");
+    let first = made(&src, "a");
+    let head = rev(first.root(), "HEAD");
+    let held = first.root().canonicalize().unwrap();
+    let other = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("projects-reused-other");
+    let _ = std::fs::remove_dir_all(&other);
+    // SAFETY: nextest runs each test in a process of its own.
+    unsafe { std::env::set_var("STUDIO_PROJECTS", &other) };
+    let refused = || {
+        let Err(e) = studio_engine::projects::open_or_make(&src, "a") else {
+            panic!("opened a branch that is checked out in {}", held.display());
+        };
+        assert_eq!(
+            e.0,
+            format!(
+                "The project “a” is open in another projects folder: {}. Nothing was changed.",
+                held.display()
+            )
+        );
+    };
+    refused();
+    assert!(!other.join("a").exists());
+    // A second checkout of the branch, as the earlier fault left it.
+    let second = other.join("a");
+    let second_text = second.to_string_lossy().into_owned();
+    git(
+        &src,
+        &[
+            "worktree",
+            "add",
+            "-f",
+            "-q",
+            &second_text,
+            "studio/project/a",
+        ],
+    );
+    refused();
+    assert_eq!(rev(first.root(), "HEAD"), head);
+}
+
 #[test]
 fn base_ref_is_set_when_a_project_is_made() {
     let src = source_repo("made");
@@ -4404,8 +4499,9 @@ fn two_names_with_one_slug_are_refused() {
         );
         assert_eq!(refs(&src), before);
         assert!(!p.root().with_file_name(second).exists());
-        let o = mr(&src, false, &["open", first]);
-        assert!(o.status.success(), "{o:?}");
+        // In the folder that holds it: `mr` here has a projects folder of its
+        // own, and another folder may not open the branch.
+        open_again(&src, first);
     }
 }
 
@@ -7504,9 +7600,9 @@ fn rebase_manifest(p: &Project, f: impl FnOnce(String) -> String) -> Project {
 fn funds_screens_come_from_the_manifest() {
     let p = project("funds-list");
     let (yes, no) = (list_of(&p, "screens"), list_of(&p, "not_screens"));
-    assert_eq!((yes.len(), no.len()), (38, 29));
+    assert_eq!((yes.len(), no.len()), (39, 29));
     let of = funds_of(&p);
-    assert_eq!(of.len(), 67);
+    assert_eq!(of.len(), 68);
     for id in &yes {
         assert!(marked(&of, id), "{id} is not funds");
     }
@@ -8137,6 +8233,7 @@ fn walk_words_the_app_showed_from_a_file_changed_by_hand_stay_a_hand_change() {
             at: vec![t.address(title)],
             field: false,
         }],
+        ..Seen::default()
     };
     let yours = |n: &str| format!("crates/mr-gui-ui/ui/yours/{n}.slint");
     // Nothing changed by hand: the copy is Studio's own.
@@ -11601,3 +11698,6 @@ mod rows_fu;
 
 #[path = "real_source_jr/rows.rs"]
 mod rows_jr;
+
+#[path = "real_source_tour/rows.rs"]
+mod rows_tour;

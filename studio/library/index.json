@@ -33,6 +33,39 @@
   "older": false
  },
  {
+  "id": "icon-copy",
+  "name": "Icon: Copy",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D3-wait-wallet.dc.html (inline svg)",
+  "file": "art/line-icons/icon-copy.svg",
+  "thumb": "thumbs/icon-copy.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-nav-dashboard",
+  "name": "Icon: Dashboard",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-nav-dashboard.svg",
+  "thumb": "thumbs/icon-nav-dashboard.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-drag-grip",
+  "name": "Icon: Drag grip",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-drag-grip.svg",
+  "thumb": "thumbs/icon-drag-grip.png",
+  "recolor": true,
+  "older": false
+ },
+ {
   "id": "icon-epochs",
   "name": "Icon: Epochs",
   "kind": "art",
@@ -40,6 +73,17 @@
   "source": "studio-lib/src/design-system/project/components/bundle.js (ICONS.epochs)",
   "file": "art/line-icons/icon-epochs.svg",
   "thumb": "thumbs/icon-epochs.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-how-it-works",
+  "name": "Icon: How it works",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-how-it-works.svg",
+  "thumb": "thumbs/icon-how-it-works.png",
   "recolor": true,
   "older": false
  },
@@ -66,6 +110,50 @@
   "older": false
  },
  {
+  "id": "icon-nav-node",
+  "name": "Icon: Node",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-nav-node.svg",
+  "thumb": "thumbs/icon-nav-node.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-open-lock",
+  "name": "Icon: Open lock",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/VariantsRuledV3.dc.html (inline svg)",
+  "file": "art/line-icons/icon-open-lock.svg",
+  "thumb": "thumbs/icon-open-lock.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-wait-refuge",
+  "name": "Icon: Opens after a wait",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-wait-refuge.svg",
+  "thumb": "thumbs/icon-wait-refuge.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-date-refuge",
+  "name": "Icon: Opens on a date",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-date-refuge.svg",
+  "thumb": "thumbs/icon-date-refuge.png",
+  "recolor": true,
+  "older": false
+ },
+ {
   "id": "icon-overview",
   "name": "Icon: Overview",
   "kind": "art",
@@ -73,6 +161,17 @@
   "source": "studio-lib/src/design-system/project/components/bundle.js (ICONS.overview)",
   "file": "art/line-icons/icon-overview.svg",
   "thumb": "thumbs/icon-overview.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-psbt-file",
+  "name": "Icon: PSBT file",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D5-confirm-step1.dc.html (inline svg)",
+  "file": "art/line-icons/icon-psbt-file.svg",
+  "thumb": "thumbs/icon-psbt-file.png",
   "recolor": true,
   "older": false
  },
@@ -88,6 +187,28 @@
   "older": false
  },
  {
+  "id": "icon-recheck",
+  "name": "Icon: Re-check",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-recheck.svg",
+  "thumb": "thumbs/icon-recheck.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-receive",
+  "name": "Icon: Receive",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-receive.svg",
+  "thumb": "thumbs/icon-receive.png",
+  "recolor": true,
+  "older": false
+ },
+ {
   "id": "icon-scan",
   "name": "Icon: Scan",
   "kind": "art",
@@ -95,6 +216,28 @@
   "source": "studio-lib/src/design-system/project/components/bundle.js (ICONS.scan)",
   "file": "art/line-icons/icon-scan.svg",
   "thumb": "thumbs/icon-scan.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-send",
+  "name": "Icon: Send",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D3-wait-wallet.dc.html (inline svg)",
+  "file": "art/line-icons/icon-send.svg",
+  "thumb": "thumbs/icon-send.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-nav-settings",
+  "name": "Icon: Settings",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-nav-settings.svg",
+  "thumb": "thumbs/icon-nav-settings.png",
   "recolor": true,
   "older": false
  },
@@ -117,6 +260,28 @@
   "source": "studio-lib/src/design-system/project/components/bundle.js (ICONS.signers)",
   "file": "art/line-icons/icon-signers.svg",
   "thumb": "thumbs/icon-signers.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-nav-signers",
+  "name": "Icon: Signers (key)",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-nav-signers.svg",
+  "thumb": "thumbs/icon-nav-signers.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "icon-sort-order",
+  "name": "Icon: Sort order",
+  "kind": "art",
+  "group": "Line icons",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg)",
+  "file": "art/line-icons/icon-sort-order.svg",
+  "thumb": "thumbs/icon-sort-order.png",
   "recolor": true,
   "older": false
  },
@@ -275,6 +440,17 @@
   "older": false
  },
  {
+  "id": "popup-card-pointed",
+  "name": "Popup card with its point",
+  "kind": "art",
+  "group": "Panels",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (.tip, .tip:before)",
+  "file": "art/panels/popup-card-pointed.svg",
+  "thumb": "thumbs/popup-card-pointed.png",
+  "recolor": false,
+  "older": false
+ },
+ {
   "id": "plate-face-key",
   "name": "Steel plate face: key plate (MK1)",
   "kind": "art",
@@ -293,6 +469,50 @@
   "source": "studio-lib/src/design-system/project/components/PlateFace",
   "file": "art/plates/plate-face-seed.png",
   "thumb": "thumbs/plate-face-seed.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "balance-bar-amber",
+  "name": "Balance bar: amber",
+  "kind": "art",
+  "group": "Progress",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (.well, .bar.amb)",
+  "file": "art/progress/balance-bar-amber.svg",
+  "thumb": "thumbs/balance-bar-amber.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "balance-bar-ice",
+  "name": "Balance bar: ice",
+  "kind": "art",
+  "group": "Progress",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (.well, .bar.ice)",
+  "file": "art/progress/balance-bar-ice.svg",
+  "thumb": "thumbs/balance-bar-ice.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "cell-dial-numeral",
+  "name": "Cell dial: Epoch I",
+  "kind": "art",
+  "group": "Progress",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg, cell dial)",
+  "file": "art/progress/cell-dial-numeral.svg",
+  "thumb": "thumbs/cell-dial-numeral.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "cell-dial-numeral-waiting",
+  "name": "Cell dial: Epoch I, open now",
+  "kind": "art",
+  "group": "Progress",
+  "source": "studio-lib/src/chosen-screens/project/VariantsRuledV3.dc.html (inline svg, cell dial)",
+  "file": "art/progress/cell-dial-numeral-waiting.svg",
+  "thumb": "thumbs/cell-dial-numeral-waiting.png",
   "recolor": false,
   "older": false
  },
@@ -337,6 +557,28 @@
   "source": "studio-lib/src/wait-progress/project/GridRing.dc.html (inline svg #3)",
   "file": "art/progress/ring-wallet-size.svg",
   "thumb": "thumbs/ring-wallet-size.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "wait-lane-amber",
+  "name": "Wait lane: amber",
+  "kind": "art",
+  "group": "Progress",
+  "source": "studio-lib/src/chosen-screens/project/D3-wait-wallet.dc.html (.seg.done, .seg, .wtoday)",
+  "file": "art/progress/wait-lane-amber.svg",
+  "thumb": "thumbs/wait-lane-amber.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "wait-lane-ice",
+  "name": "Wait lane: ice",
+  "kind": "art",
+  "group": "Progress",
+  "source": "studio-lib/src/chosen-screens/project/D3-wait-wallet.dc.html (.seg.done, .seg, .wtoday)",
+  "file": "art/progress/wait-lane-ice.svg",
+  "thumb": "thumbs/wait-lane-ice.png",
   "recolor": false,
   "older": false
  },
@@ -495,6 +737,105 @@
   "older": false
  },
  {
+  "id": "rail-mark-deposit-today",
+  "name": "Rail mark: deposit today",
+  "kind": "art",
+  "group": "Status marks",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg, dashed dot)",
+  "file": "art/status-marks/rail-mark-deposit-today.svg",
+  "thumb": "thumbs/rail-mark-deposit-today.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "rail-mark-empty",
+  "name": "Rail mark: empty",
+  "kind": "art",
+  "group": "Status marks",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg, rail key)",
+  "file": "art/status-marks/rail-mark-empty.svg",
+  "thumb": "thumbs/rail-mark-empty.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "rail-mark-funded",
+  "name": "Rail mark: funded",
+  "kind": "art",
+  "group": "Status marks",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg, rail key)",
+  "file": "art/status-marks/rail-mark-funded.svg",
+  "thumb": "thumbs/rail-mark-funded.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "rail-mark-open",
+  "name": "Rail mark: open",
+  "kind": "art",
+  "group": "Status marks",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (inline svg, rail key)",
+  "file": "art/status-marks/rail-mark-open.svg",
+  "thumb": "thumbs/rail-mark-open.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "tag-empty",
+  "name": "State tag: Empty",
+  "kind": "art",
+  "group": "Status marks",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (.tag.t-empty)",
+  "file": "art/status-marks/tag-empty.svg",
+  "thumb": "thumbs/tag-empty.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "tag-funded",
+  "name": "State tag: Funded",
+  "kind": "art",
+  "group": "Status marks",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (.tag.t-fund)",
+  "file": "art/status-marks/tag-funded.svg",
+  "thumb": "thumbs/tag-funded.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "tag-move-soon",
+  "name": "State tag: Move soon",
+  "kind": "art",
+  "group": "Status marks",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (.tag.t-soon)",
+  "file": "art/status-marks/tag-move-soon.svg",
+  "thumb": "thumbs/tag-move-soon.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "tag-open-to-heir",
+  "name": "State tag: Open to heir",
+  "kind": "art",
+  "group": "Status marks",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (.tag.t-open)",
+  "file": "art/status-marks/tag-open-to-heir.svg",
+  "thumb": "thumbs/tag-open-to-heir.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "tag-refresh-soon",
+  "name": "State tag: Refresh soon",
+  "kind": "art",
+  "group": "Status marks",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (.tag.t-soon)",
+  "file": "art/status-marks/tag-refresh-soon.svg",
+  "thumb": "thumbs/tag-refresh-soon.png",
+  "recolor": false,
+  "older": false
+ },
+ {
   "id": "mark-warning",
   "name": "Warning mark",
   "kind": "art",
@@ -503,6 +844,50 @@
   "file": "art/status-marks/mark-warning.svg",
   "thumb": "thumbs/mark-warning.png",
   "recolor": true,
+  "older": false
+ },
+ {
+  "id": "stack-icon",
+  "name": "Stack icon",
+  "kind": "art",
+  "group": "Variants",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (.cnt, inline svg)",
+  "file": "art/variants/stack-icon.svg",
+  "thumb": "thumbs/stack-icon.png",
+  "recolor": true,
+  "older": false
+ },
+ {
+  "id": "count-chip",
+  "name": "Variant count chip",
+  "kind": "art",
+  "group": "Variants",
+  "source": "studio-lib/src/chosen-screens/project/D1-grid.dc.html (.cnt)",
+  "file": "art/variants/count-chip.svg",
+  "thumb": "thumbs/count-chip.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "stack-shelves",
+  "name": "Variant shelves",
+  "kind": "art",
+  "group": "Variants",
+  "source": "studio-lib/src/chosen-screens/project/VariantsRuledV3.dc.html (.sh, two)",
+  "file": "art/variants/stack-shelves.svg",
+  "thumb": "thumbs/stack-shelves.png",
+  "recolor": false,
+  "older": false
+ },
+ {
+  "id": "stack-card-two-shelves",
+  "name": "Wallet card with variants",
+  "kind": "art",
+  "group": "Variants",
+  "source": "studio-lib/src/chosen-screens/project/VariantsRuledV3.dc.html (.cell, .sh), studio-lib/src/chosen-screens/project/D1-grid.dc.html (.cnt)",
+  "file": "art/variants/stack-card-two-shelves.svg",
+  "thumb": "thumbs/stack-card-two-shelves.png",
+  "recolor": false,
   "older": false
  },
  {

@@ -20,11 +20,16 @@ use i_slint_compiler::parser::{NodeOrToken, SyntaxKind, SyntaxNode};
 use serde::Deserialize;
 
 use crate::flags::Flag;
+use crate::live::{self, Live};
 use crate::ops::Outcome;
 use crate::project::{Project, Result, StudioError, err};
 use crate::screens;
 use crate::slint_tree::{Tree, Wrap};
 use crate::yours::{self, COPIED, COPY_FROM, COPY_ORIGINAL, Names};
+
+mod held;
+pub use held::SeenPart;
+use held::{Held, Here, V};
 
 /// The words a text the program sets becomes when nothing better is known.
 pub const SAMPLE: &str = "Sample words";
@@ -37,6 +42,13 @@ pub struct Seen {
     pub shown: Option<HashSet<String>>,
     /// The words on the screen and the parts that show them, inner first.
     pub texts: Vec<SeenText>,
+    /// What the app's globals held, by global and property.
+    #[serde(default)]
+    pub state: serde_json::Value,
+    /// Every part in the app, with where it stood and what its bindings came
+    /// to. With them the copy has exactly these parts, each row of a list too.
+    #[serde(default)]
+    pub parts: Vec<SeenPart>,
 }
 
 /// Words on the screen.
@@ -148,6 +160,16 @@ struct Node {
     /// The copy's "once" lines about this part, each with the properties the
     /// sample words stand in (none for a part the wallet repeats).
     once: Vec<(String, Vec<String>)>,
+    /// What it shows that is live in the wallet, and is fixed in the copy.
+    live: Option<Live>,
+}
+
+/// What the copy keeps to know of its first form: what each "once" line is
+/// about, and which parts were live.
+#[derive(Default)]
+struct Told {
+    once: crate::export::About,
+    live: live::Parts,
 }
 
 /// An expression written for the copy, with the parts of the copy it names.
@@ -201,6 +223,7 @@ struct Slot {
 
 /// Where an element is being written: the component it belongs to, unfolded
 /// inside which uses.
+#[derive(Clone)]
 struct Scope {
     comp: usize,
     /// The copy's own root: `root.width` is the copy's.
@@ -214,6 +237,10 @@ struct Scope {
     uses: Vec<usize>,
     slot: Option<Rc<Slot>>,
 }
+
+/// Where a part stood in the app, and what its bindings came to when it is not
+/// a piece kept whole.
+type Stood = ([f64; 4], Option<HashMap<String, V>>);
 
 struct Copier<'a> {
     t: &'a Tree,
@@ -247,6 +274,17 @@ struct Copier<'a> {
     unlike: RefCell<Vec<String>>,
     /// The same, as they come, for the part being written to take.
     noted: RefCell<Vec<String>>,
+    /// What the app held, when it said so.
+    held: Option<Held>,
+    /// The names a list gives its rows, with the component they are in and
+    /// what they stand for in the row being written.
+    vals: Vec<(usize, String, Option<V>)>,
+    /// The row being written of each `for` around, outer first.
+    rows: Vec<usize>,
+    /// Where the parts around the one being written stood in the window, outer
+    /// first, and whether that is the part right around the next one: the app
+    /// has no place for some.
+    frames: Vec<([f64; 4], bool)>,
 }
 
 fn kids_of(n: &SyntaxNode) -> Vec<SyntaxNode> {
@@ -321,6 +359,10 @@ impl<'a> Copier<'a> {
             me: None,
             strict: false,
             apart: HashSet::new(),
+            held: seen.and_then(|s| Held::new(t, &s.state, &s.parts)),
+            vals: vec![],
+            rows: vec![],
+            frames: vec![],
         }
     }
 
@@ -462,6 +504,23 @@ impl<'a> Copier<'a> {
         })
     }
 
+    /// The value of the binding `name`, as the copy writes it. A role is one of
+    /// Slint's own words, whatever a part that is gone called its properties.
+    fn as_said(&mut self, name: &str, n: &SyntaxNode, file: &str, sc: &Scope) -> Option<Piece> {
+        let raw = n.text().to_string();
+        let word = raw.trim().trim_end_matches(';').trim_end();
+        if name == "accessible-role"
+            && word.chars().all(|c| c.is_alphanumeric() || c == '-')
+            && !sc.params.contains_key(word)
+        {
+            return Some(Piece {
+                text: word.to_owned(),
+                names: vec![],
+            });
+        }
+        self.rewrite(n, file, sc)
+    }
+
     /// An expression as the copy writes it, or None when it reaches anything the
     /// copy may not.
     fn rewrite(&mut self, n: &SyntaxNode, file: &str, sc: &Scope) -> Option<Piece> {
@@ -469,8 +528,31 @@ impl<'a> Copier<'a> {
             text: String::new(),
             names: vec![],
         };
-        self.write(n, file, sc, &mut out)?;
+        if self.write(n, file, sc, &mut out).is_none() {
+            // What the copy may not name, it says as the app had it.
+            let v = self.value(n, &Here::new(sc, self.me))?;
+            out = Piece {
+                text: v.say()?,
+                names: vec![],
+            };
+        }
         Some(out)
+    }
+
+    /// A picture's address, as the copy writes it.
+    fn image(&self, n: &SyntaxNode, file: &str) -> Option<String> {
+        let raw = n.text().to_string();
+        let q1 = raw.find('"')?;
+        let q2 = q1 + 1 + raw[q1 + 1..].find('"')?;
+        let path = &raw[q1 + 1..q2];
+        let new = if path.starts_with('/') {
+            path.to_owned()
+        } else {
+            let dir: Vec<&str> = file.split('/').collect();
+            let dir = &dir[..dir.len() - 1];
+            format!("{}{}", self.t.base.yours_up(), resolve(dir, path))
+        };
+        Some(format!("{}{new}{}", &raw[..=q1], &raw[q2..]))
     }
 
     fn write(&mut self, n: &SyntaxNode, file: &str, sc: &Scope, out: &mut Piece) -> Option<()> {
@@ -490,7 +572,7 @@ impl<'a> Copier<'a> {
                         let body = raw.trim();
                         let said: String = if first == "root" && ids.len() == 2 {
                             if let Some(v) = sc.params.get(&ids[1]) {
-                                v.say(self.strict)?
+                                v.say(self.strict || self.held.is_some())?
                             } else if sc.top && GEOMETRY.contains(&ids[1].as_str()) {
                                 body.to_owned()
                             } else {
@@ -502,10 +584,14 @@ impl<'a> Copier<'a> {
                             self.import(&f, &first);
                             body.to_owned()
                         } else if first == "self" || first == "parent" {
-                            if first == "self"
-                                && ids.len() > 1
-                                && let Some(me) = self.me
-                                && !self.elem_member_ok(me, &ids[1], file, sc)
+                            let of = if first == "self" {
+                                self.me
+                            } else {
+                                self.me.and_then(|e| self.t.elems[e].parent)
+                            };
+                            if ids.len() > 1
+                                && let Some(of) = of
+                                && !self.elem_member_ok(of, &ids[1], file, sc)
                             {
                                 return None;
                             }
@@ -529,7 +615,7 @@ impl<'a> Copier<'a> {
                         } else if ids.len() == 1 && sc.params.contains_key(&first) {
                             // Inside a piece, a bare name may be one of its own
                             // properties: say what it stands for.
-                            sc.params[&first].say(self.strict)?
+                            sc.params[&first].say(self.strict || self.held.is_some())?
                         } else if ids.len() == 1
                             || FUNCTIONS.contains(&first.as_str())
                             || ENUMS.contains(&first.as_str())
@@ -547,19 +633,18 @@ impl<'a> Copier<'a> {
                         out.text.push_str(&trail);
                     }
                     SyntaxKind::AtImageUrl => {
-                        let raw = node.text().to_string();
-                        let q1 = raw.find('"')?;
-                        let q2 = q1 + 1 + raw[q1 + 1..].find('"')?;
-                        let path = &raw[q1 + 1..q2];
-                        let new = if path.starts_with('/') {
-                            path.to_owned()
-                        } else {
-                            let dir: Vec<&str> = file.split('/').collect();
-                            let dir = &dir[..dir.len() - 1];
-                            format!("{}{}", self.t.base.yours_up(), resolve(dir, path))
-                        };
-                        out.text
-                            .push_str(&format!("{}{new}{}", &raw[..=q1], &raw[q2..]));
+                        out.text.push_str(&self.image(&node, file)?);
+                    }
+                    // The part of it the copy may not name is said as the app
+                    // had it; the rest stays as the source has it.
+                    SyntaxKind::Expression if self.held.is_some() => {
+                        let mark = (out.text.len(), out.names.len());
+                        if self.write(&node, file, sc, out).is_none() {
+                            out.text.truncate(mark.0);
+                            out.names.truncate(mark.1);
+                            let v = self.value(&node, &Here::new(sc, self.me))?;
+                            out.text.push_str(&format!(" ({}) ", v.say()?));
+                        }
                     }
                     _ => self.write(&node, file, sc, out)?,
                 },
@@ -582,6 +667,11 @@ impl<'a> Copier<'a> {
             .trim()
             .to_owned();
         let ty = d.child_node(SyntaxKind::Type)?.text().to_string();
+        // A type of the wallet's own is not there in the copy.
+        let plain = ty.trim().trim_matches(['[', ']', ' ']);
+        if zero(plain).is_none() && plain != "image" && plain != "easing" {
+            return None;
+        }
         let value = d
             .child_node(SyntaxKind::BindingExpression)
             .map(|b| self.rewrite(&b, file, sc));
@@ -730,25 +820,61 @@ impl<'a> Copier<'a> {
 
     /// The scope of a component unfolded at `at` (None: the copy's root).
     fn scope(&mut self, c: usize, top: bool, at: Option<(usize, Rc<Scope>)>) -> Rc<Scope> {
+        self.scope_in(c, top, at, true)
+    }
+
+    /// The scope of the component that holds what is copied: with what the app
+    /// held, what is around it is known too.
+    fn scope_of_copied(&mut self, c: usize, top: bool) -> Rc<Scope> {
+        let at = self.held.is_some().then(|| self.around(c, 0)).flatten();
+        self.scope_in(c, top, at, false)
+    }
+
+    /// The place a component is first used, and the scope of it.
+    fn around(&self, c: usize, deep: usize) -> Option<(usize, Rc<Scope>)> {
+        let u = *self.t.uses(c).first()?;
+        let of = self.t.elems[u].comp;
+        let slot = if deep < 20 {
+            self.around(of, deep + 1)
+        } else {
+            None
+        };
+        let slot = slot.map(|(elem, scope)| Rc::new(Slot { elem, scope }));
+        let scope = Scope {
+            comp: of,
+            top: false,
+            names: HashMap::new(),
+            params: HashMap::new(),
+            uses: vec![],
+            slot,
+        };
+        Some((u, Rc::new(scope)))
+    }
+
+    /// `within`: the use `at` is unfolded in the copy.
+    fn scope_in(
+        &mut self,
+        c: usize,
+        top: bool,
+        at: Option<(usize, Rc<Scope>)>,
+        within: bool,
+    ) -> Rc<Scope> {
         let t = self.t;
         self.read.insert(t.comps[c].file.clone());
         let mut names = HashMap::new();
         for e in (0..t.elems.len()).filter(|&e| t.elems[e].comp == c) {
             if let Some(n) = &t.elems[e].name {
-                let mut m = n.clone();
-                let mut k = 2;
-                while self.taken.contains(&m) || m == "root" || BARE.contains(&m.as_str()) {
-                    m = format!("{n}-{k}");
-                    k += 1;
-                }
-                self.taken.insert(m.clone());
+                let m = self.fresh(n);
                 names.insert(n.clone(), m);
             }
         }
         let (uses, slot) = match &at {
             Some((u, outer)) => {
                 let mut v = outer.uses.clone();
-                v.push(*u);
+                // The copy's root is not inside a use: it is what is copied.
+                if within {
+                    v.push(*u);
+                }
                 (
                     v,
                     Some(Rc::new(Slot {
@@ -785,6 +911,9 @@ impl<'a> Copier<'a> {
                 .map(|x| x.text().to_string().trim().to_owned())
                 .unwrap_or_default();
             let set = at.as_ref().and_then(|(u, outer)| {
+                if self.held.is_some() {
+                    return self.bound(&sc, &name);
+                }
                 kids_of(&t.elems[*u].node)
                     .into_iter()
                     .filter(|n| n.kind() == SyntaxKind::Binding)
@@ -797,7 +926,8 @@ impl<'a> Copier<'a> {
             if let Some((u, outer, b)) = &set {
                 self.me = Some(*u);
                 param = self.param(b, &t.elems[*u].file, outer);
-                if matches!(param, Param::Gone) && ty == "string" {
+                // With what the app held, nothing stands in for it (`Param::say`).
+                if matches!(param, Param::Gone) && ty == "string" && self.held.is_none() {
                     param = Param::Stand(quote(&self.words(*u, &name, outer)));
                 }
             }
@@ -861,8 +991,93 @@ impl<'a> Copier<'a> {
             .flatten()
     }
 
-    /// A child element, or None when it is left out.
-    fn child(&mut self, e: usize, sc: &Rc<Scope>) -> Option<Node> {
+    /// A child element, put in `kids`: once, once for each row the app had, or
+    /// not at all.
+    fn child(&mut self, e: usize, sc: &Rc<Scope>, kids: &mut Vec<Node>) {
+        let t = self.t;
+        let Some(held) = &self.held else {
+            kids.extend(self.child_as_told(e, sc));
+            return;
+        };
+        if t.elems[e].wrap != Wrap::For {
+            if t.elems[e].wrap == Wrap::Plain || held.there(t, e, &sc.uses, &self.rows) {
+                let name = t.elems[e].name.as_ref();
+                let name = name.and_then(|n| sc.names.get(n).cloned());
+                let node = self.element(e, vec![], sc, false);
+                kids.extend(node.map(|n| Node { name, ..n }));
+            }
+            return;
+        }
+        let rows = held.rows(t, e, &sc.uses, &self.rows);
+        let Some(rep) = (t.elems[e].node.parent()).and_then(|n| n.parent()) else {
+            return;
+        };
+        let around = t.elems[e].parent;
+        let model = rep
+            .child_node(SyntaxKind::Expression)
+            .and_then(|x| self.value(&x, &Here::new(sc, around)));
+        let name = |k: SyntaxKind| ident_tokens(&rep.child_node(k)?).first().cloned();
+        let (item, index) = (
+            name(SyntaxKind::DeclaredIdentifier),
+            name(SyntaxKind::RepeatedIndex),
+        );
+        let depth = (self.loops.len(), self.vals.len());
+        for (k, &row) in rows.iter().enumerate() {
+            let at = V::literal(&row.to_string());
+            let held = match &model {
+                Some(V::List(l)) => l.get(row).cloned().flatten(),
+                Some(V::Num(..)) => Some(at.clone()),
+                _ => None,
+            };
+            for (n, v) in [(&item, held), (&index, Some(at))] {
+                if let Some(n) = n {
+                    self.loops.push(n.clone());
+                    self.vals.push((sc.comp, n.clone(), v));
+                }
+            }
+            self.rows.push(row);
+            let sc = if k == 0 {
+                sc.clone()
+            } else {
+                self.row_scope(e, sc)
+            };
+            let name = t.elems[e].name.as_ref();
+            let name = name.and_then(|n| sc.names.get(n).cloned());
+            let node = self.element(e, vec![], &sc, false);
+            kids.extend(node.map(|n| Node { name, ..n }));
+            self.rows.pop();
+            self.loops.truncate(depth.0);
+            self.vals.truncate(depth.1);
+        }
+    }
+
+    /// The scope of one more row: the parts in it get names of their own.
+    fn row_scope(&mut self, e: usize, sc: &Rc<Scope>) -> Rc<Scope> {
+        let mut new = Scope::clone(sc);
+        for x in self.t.subtree(e) {
+            if let Some(n) = &self.t.elems[x].name {
+                let m = self.fresh(n);
+                new.names.insert(n.clone(), m);
+            }
+        }
+        Rc::new(new)
+    }
+
+    /// A name for a part of the copy that no other has.
+    fn fresh(&mut self, n: &str) -> String {
+        let mut m = n.to_owned();
+        let mut k = 2;
+        while self.taken.contains(&m) || m == "root" || BARE.contains(&m.as_str()) {
+            m = format!("{n}-{k}");
+            k += 1;
+        }
+        self.taken.insert(m.clone());
+        m
+    }
+
+    /// A child element when the app did not say what it held, or None when it
+    /// is left out.
+    fn child_as_told(&mut self, e: usize, sc: &Rc<Scope>) -> Option<Node> {
         let el = &self.t.elems[e];
         let file = el.file.clone();
         let mut cond = None;
@@ -935,13 +1150,19 @@ impl<'a> Copier<'a> {
         root: bool,
     ) -> Option<Node> {
         let t = self.t;
-        let el = &t.elems[e];
         let comp = t.comp_of(e);
         if let Some(c) = comp
-            && (root || !self.safe(c) || !self.can_import(c))
+            && (root || !self.kept(c, e, sc))
         {
             // Unfold: the component's own root stands here.
-            let inner = self.scope(c, root && sc.top, (!root).then(|| (e, sc.clone())));
+            // A screen that is a use of a piece holds what the use puts in it.
+            let used = (root && self.held.is_some() && t.elems[e].parent.is_some())
+                .then(|| self.scope_of_copied(t.elems[e].comp, false));
+            let inner = match used {
+                Some(outer) => self.scope_in(c, sc.top, Some((e, outer)), false),
+                None if root => self.scope_of_copied(c, sc.top),
+                None => self.scope(c, false, Some((e, sc.clone()))),
+            };
             let mut over = over;
             if !root {
                 over.insert(0, (e, sc.clone()));
@@ -956,8 +1177,34 @@ impl<'a> Copier<'a> {
             }
             return Some(node);
         }
-        let _ = el;
         self.element_with(e, over, sc, &HashSet::new())
+    }
+
+    /// Whether a use of a piece stands in the copy as that piece: the piece
+    /// reaches nothing of the wallet, and the copy can say all it is given.
+    fn kept(&mut self, c: usize, e: usize, sc: &Rc<Scope>) -> bool {
+        if !self.safe(c) || !self.can_import(c) {
+            return false;
+        }
+        if self.held.is_none() {
+            return true;
+        }
+        let t = self.t;
+        let file = t.elems[e].file.clone();
+        let me = self.me.replace(e);
+        let binds: Vec<SyntaxNode> = kids_of(&t.elems[e].node)
+            .into_iter()
+            .filter(|n| n.kind() == SyntaxKind::Binding)
+            // A button the copy cannot say is on or off stays a button.
+            .filter(|n| ident_tokens(n).first().is_none_or(|i| i != "enabled"))
+            .collect();
+        let all = binds.iter().all(|n| {
+            let name = ident_tokens(n).first().cloned().unwrap_or_default();
+            n.child_node(SyntaxKind::BindingExpression)
+                .is_none_or(|b| self.as_said(&name, &b, &file, sc).is_some())
+        });
+        self.me = me;
+        all
     }
 
     fn can_import(&self, c: usize) -> bool {
@@ -978,7 +1225,7 @@ impl<'a> Copier<'a> {
         let t = self.t;
         let comp = t.comp_of(e);
         if let Some(c) = comp
-            && (!self.safe(c) || !self.can_import(c))
+            && !self.kept(c, e, sc)
         {
             // A root that is itself an unfolded piece: its own bindings count
             // under the use's.
@@ -1013,6 +1260,11 @@ impl<'a> Copier<'a> {
             }
         };
         let field = self.is_field(comp, &ty);
+        let part: Option<Stood> = self
+            .held
+            .as_ref()
+            .and_then(|h| h.part(t, e, &sc.uses, &self.rows))
+            .map(|p| (p.rect, comp.is_none().then(|| p.set.clone())));
         // Bindings: its own, then those of the uses unfolded into it.
         let mut members: Vec<(String, Piece)> = vec![];
         let mut clicked = el
@@ -1022,6 +1274,7 @@ impl<'a> Copier<'a> {
         let mut sources: Vec<(usize, Rc<Scope>)> = vec![(e, sc.clone())];
         sources.extend(over.iter().cloned());
         let mark = self.noted.borrow().len();
+        let mut lost: Vec<String> = vec![];
         for (k, (x, xs)) in sources.iter().enumerate() {
             let xe = &t.elems[*x];
             if xe
@@ -1061,16 +1314,37 @@ impl<'a> Copier<'a> {
                 if field && name == "text" {
                     continue;
                 }
-                let value = b
-                    .child_node(SyntaxKind::BindingExpression)
-                    .and_then(|v| self.rewrite(&v, &file, xs));
-                let value = match value {
+                let expr = b.child_node(SyntaxKind::BindingExpression);
+                let words = self.holds_words(comp, &ty, &name);
+                // Sample words where none are shown (a drawing's path, say) are no
+                // value at all.
+                let value = expr
+                    .as_ref()
+                    .and_then(|v| self.as_said(&name, v, &file, xs))
+                    .filter(|v| {
+                        words
+                            || comp.is_some()
+                            || v.text.trim_matches(|c| "(); \n".contains(c)) != quote(SAMPLE)
+                    });
+                let value = match self.as_held(expr.as_ref(), &name, value, words, &part, xs) {
                     Some(v) => Some(v),
-                    None if self.holds_words(comp, &ty, &name) => Some(Piece {
+                    // Said, not shown: sample words there would tell nobody.
+                    None if self.held.is_some() && name.starts_with("accessible-") => None,
+                    None if words => Some(Piece {
                         text: quote(&self.words(*x, &name, xs)),
                         names: vec![],
                     }),
-                    None => None,
+                    None => {
+                        if self.held.is_some()
+                            && ["background", "opacity", "enabled"].contains(&&*name)
+                        {
+                            lost.push(format!(
+                                "{}: the wallet sets its {name}, and the copy cannot say it",
+                                crate::ops::title(t, *x)
+                            ));
+                        }
+                        None
+                    }
                 };
                 members.retain(|(n, _)| *n != name);
                 if let Some(v) = value {
@@ -1084,9 +1358,13 @@ impl<'a> Copier<'a> {
                 }
             }
         }
-        // What a screen reader says needs the part's role; with the role left
-        // out, the rest goes too.
-        if comp.is_none() && !members.iter().any(|(n, _)| n == "accessible-role") {
+        // What a screen reader says needs the part's role, its own or that of the
+        // piece it is made of; with the role left out, the rest goes too.
+        let role = |x: usize| (t.elems[x].binds.iter()).any(|b| b.name == "accessible-role");
+        let pieces = std::iter::successors(comp, |&c| t.comp_of(t.comps[c].root));
+        if !members.iter().any(|(n, _)| n == "accessible-role")
+            && !pieces.take(12).any(|c| role(t.comps[c].root))
+        {
             members.retain(|(n, _)| !n.starts_with("accessible-"));
         }
         let sample: Vec<String> = members
@@ -1100,9 +1378,35 @@ impl<'a> Copier<'a> {
                 once.push((line, sample.clone()));
             }
         }
+        for line in lost {
+            let mut all = self.unlike.borrow_mut();
+            if !all.contains(&line) {
+                all.push(line.clone());
+            }
+            once.push((line, vec![]));
+        }
         // Children, with the use's children where an unfolded piece takes them.
         let mut kids = vec![];
+        let depth = self.frames.len();
+        match (&part, self.frames.last().copied()) {
+            (Some(p), _) => self.frames.push((p.0, true)),
+            (None, Some((r, _))) => self.frames.push((r, false)),
+            _ => {}
+        }
         self.children(e, sc, &mut kids);
+        self.frames.truncate(depth);
+        // A layout places what is in it, and Slint lets only a part that shows
+        // at times say a place there. It says it as such a part in the copy too.
+        if self.held.is_some() && crate::ops::lay(t, e) != crate::ops::Lay::Free {
+            for k in kids.iter_mut().filter(|k| k.cond.is_none()) {
+                if k.members.iter().any(|(n, _)| n == "x" || n == "y") {
+                    k.cond = Some(Piece {
+                        text: "true".into(),
+                        names: vec![],
+                    });
+                }
+            }
+        }
         let flag = if field {
             Some("Field")
         } else if (clicked || comp.is_some()) && self.is_button(comp, &ty) {
@@ -1119,12 +1423,190 @@ impl<'a> Copier<'a> {
             flag,
             lines: vec![],
             once,
+            live: sources.iter().find_map(|(x, _)| live::of(t, *x)),
+        })
+    }
+
+    /// The value of a binding as the copy keeps it (`value`), made to be what
+    /// the app showed: the source's own way of saying it where that comes to
+    /// the same, else what the app had.
+    fn as_held(
+        &self,
+        expr: Option<&SyntaxNode>,
+        name: &str,
+        value: Option<Piece>,
+        words: bool,
+        part: &Option<Stood>,
+        sc: &Scope,
+    ) -> Option<Piece> {
+        if self.held.is_none() {
+            return value;
+        }
+        let plain = |v: &V| {
+            Some(Piece {
+                text: v.say()?,
+                names: vec![],
+            })
+        };
+        let live = part.as_ref().and_then(|p| p.1.as_ref()?.get(name));
+        // Where it stood, in the part around it.
+        let stood = part.as_ref().and_then(|(r, _)| {
+            let from = self.frames.last();
+            let n = match name {
+                "x" => r[0] - from?.0[0],
+                "y" => r[1] - from?.0[1],
+                "width" => r[2],
+                "height" => r[3],
+                _ => return None,
+            };
+            Some(V::Num(n, "px".into()))
+        });
+        let live = stood.as_ref().or(live);
+        let Some(said) = value else {
+            return plain(live?);
+        };
+        // Measured from a part further out it is no more than a guess.
+        let unsure = matches!(name, "x" | "y") && self.frames.last().is_none_or(|f| !f.1);
+        let live = live.filter(|_| !unsure);
+        let now = expr.and_then(|x| self.value(x, &Here::new(sc, self.me)));
+        if let (Some(l), Some(n)) = (live, &now)
+            && !(l.like(n) || stood.is_some() && l.near(n))
+        {
+            return plain(l);
+        }
+        // Words stand in the copy as words, so that they can be changed.
+        if words
+            && !said.text.trim().starts_with('"')
+            && let Some(v @ V::Str(_)) = live.or(now.as_ref())
+        {
+            return plain(v);
+        }
+        Some(said)
+    }
+
+    /// The height a step has in the page of its wizard, when the page shows the
+    /// whole of it.
+    fn stretched(&self, e: usize) -> Option<f64> {
+        let (t, held) = (self.t, self.held.as_ref()?);
+        let r = held.part(t, e, &[], &self.rows)?.rect;
+        let page = std::iter::successors(t.elems[e].parent, |&p| t.elems[p].parent)
+            .find(|&p| t.base(p) == "Flickable")?;
+        let p = held.part(t, page, &[], &self.rows)?.rect;
+        (r[1] >= p[1] && r[1] + r[3] <= p[1] + p[3]).then_some((r[3] * 1000.0).round() / 1000.0)
+    }
+
+    /// The height of a step's head where the wizard gave it more room than its
+    /// words take: Slint counts parts that show at times at their one-line
+    /// height, and a step then has room to give away. The copy's parts always
+    /// show, so it would have none.
+    fn loose_head(&self, e: usize) -> Option<f64> {
+        let (t, held) = (self.t, self.held.as_ref()?);
+        let step = t.comps[t.comp_of(e)?].root;
+        let head = *t.elems[step].children.first()?;
+        let line = *t.elems[t.comps[t.comp_of(head)?].root].children.first()?;
+        let r = held.part(t, head, &[e], &self.rows)?.rect;
+        // Its first words are one line.
+        let l = held.part(t, line, &[e, head], &self.rows)?.rect;
+        (l[3] > 26.0).then_some((r[3] * 1000.0).round() / 1000.0)
+    }
+
+    /// What the shell draws behind the screen `e` (the page's ground with its
+    /// glow), as the copy draws it: behind all of its own parts, and still
+    /// while they scroll. It stands last in the source, so that no other part
+    /// is numbered after it.
+    fn ground(&mut self, e: usize, step: bool, ty: &str) -> Option<Node> {
+        let t = self.t;
+        let held = self.held.as_ref()?;
+        let me = held.part(t, e, &[], &self.rows)?.rect;
+        let mut at = e;
+        let mut found = None;
+        for _ in 0..60 {
+            at = match t.elems[at].parent {
+                Some(p) => p,
+                None => *t.uses(t.elems[at].comp).first()?,
+            };
+            if let Some(c) = t.comp_of(at)
+                && t.elems[t.comps[c].root]
+                    .binds
+                    .iter()
+                    .any(|b| b.name == "background")
+                && self.safe(c)
+                && self.can_import(c)
+                && let Some(p) = held.part(t, at, &[], &[])
+            {
+                found = Some((c, p.rect));
+                break;
+            }
+        }
+        let (c, r) = found?;
+        let (file, name) = (t.comps[c].file.clone(), t.comps[c].name.clone());
+        self.import(&file, &name);
+        // A step's copy stands in a page with a margin around it.
+        let edge = if step { " + Theme.page-inset" } else { "" };
+        // In a page that scrolls it stays where it is.
+        let page = matches!(ty, "RoundPage" | "Flickable" | "ScrollView");
+        let still = |p: &str| {
+            if page {
+                format!(" - root.content-{p}")
+            } else {
+                String::new()
+            }
+        };
+        let px = |n: f64| format!("{}px", (n * 1000.0).round() / 1000.0);
+        let say = |n: &str, v: String| {
+            (
+                n.to_owned(),
+                Piece {
+                    text: v,
+                    names: vec![],
+                },
+            )
+        };
+        let (dw, dh) = (r[2] - me[2], r[3] - me[3]);
+        // As wide as it was, so that the glow stands where it stood; wider with
+        // a wider copy.
+        let wide = |side: &str, at: f64, was: f64| {
+            let more = if at > 0.0 {
+                format!(" + {}", px(at))
+            } else {
+                String::new()
+            };
+            if step {
+                format!("max({}, root.{side}{more})", px(was))
+            } else {
+                format!(
+                    "root.{side}{}",
+                    if was > 0.0 {
+                        format!(" + {}", px(was))
+                    } else {
+                        more
+                    }
+                )
+            }
+        };
+        Some(Node {
+            ty: name,
+            members: vec![
+                say("x", format!("{}{edge}{}", px(r[0] - me[0]), still("x"))),
+                say("y", format!("{}{edge}{}", px(r[1] - me[1]), still("y"))),
+                say("z", "-1".into()),
+                say(
+                    "width",
+                    wide("width", me[0] - r[0], if step { r[2] } else { dw }),
+                ),
+                say(
+                    "height",
+                    wide("height", me[1] - r[1], if step { r[3] } else { dh }),
+                ),
+            ],
+            ..Node::default()
         })
     }
 
     fn children(&mut self, e: usize, sc: &Rc<Scope>, kids: &mut Vec<Node>) {
         let t = self.t;
         let mut next = t.elems[e].children.iter().copied();
+        let mut put = false;
         for n in kids_of(&t.elems[e].node) {
             match n.kind() {
                 SyntaxKind::SubElement
@@ -1141,11 +1623,10 @@ impl<'a> Copier<'a> {
                         continue;
                     }
                     let Some(k) = next.next() else { continue };
-                    if let Some(node) = self.child(k, sc) {
-                        kids.push(node);
-                    }
+                    self.child(k, sc, kids);
                 }
                 SyntaxKind::ChildrenPlaceholder => {
+                    put = true;
                     if let Some(slot) = sc.slot.clone() {
                         self.children(slot.elem, &slot.scope, kids);
                     }
@@ -1153,10 +1634,19 @@ impl<'a> Copier<'a> {
                 _ => {}
             }
         }
+        // A piece that does not say where: Slint puts them last in its root.
+        if !put
+            && t.elems[e].parent.is_none()
+            && let Some(slot) = sc.slot.clone()
+            && !(t.elems[e].node.descendants()).any(|n| n.kind() == SyntaxKind::ChildrenPlaceholder)
+        {
+            self.children(slot.elem, &slot.scope, kids);
+        }
     }
 }
 
-fn quote(s: &str) -> String {
+/// Words as a string of the source.
+pub fn quote(s: &str) -> String {
     let mut o = String::from("\"");
     for c in s.chars() {
         match c {
@@ -1179,15 +1669,19 @@ fn render(
     names: &HashSet<String>,
     out: &mut String,
     flags: &mut Vec<(String, &'static str, String)>,
-    once: &mut BTreeMap<String, Vec<(String, Vec<String>)>>,
+    told: &mut Told,
 ) {
     let keep = |p: &Piece| p.names.iter().all(|n| names.contains(n));
     let part = at.split_once('#').map_or("", |x| x.1);
     let part = part.find('/').map_or("", |i| &part[i..]);
     for (line, props) in &node.once {
-        once.entry(line.clone())
+        told.once
+            .entry(line.clone())
             .or_default()
             .push((part.to_owned(), props.clone()));
+    }
+    if let Some(l) = &node.live {
+        told.live.insert(part.to_owned(), l.clone());
     }
     for (n, v) in &node.members {
         if keep(v) && v.text.is_empty() {
@@ -1213,24 +1707,34 @@ fn render(
             head.push_str(&format!("{n} := "));
         }
         if let Some(f) = k.flag {
-            let words = k
-                .members
-                .iter()
-                .find(|(n, _)| n == "label" || n == "text")
-                .map(|(_, v)| v.text.clone())
-                .filter(|w| w.starts_with('"') && w.ends_with('"') && w.len() > 2)
-                .map(|w| w[1..w.len() - 1].replace("\\\"", "\""))
-                .unwrap_or_default();
-            flags.push((here.clone(), f, words));
+            // One that only takes the press lies beside its words.
+            let words = words_on(k).or_else(|| words_on(node));
+            flags.push((here.clone(), f, words.unwrap_or_default()));
         }
         if k.members.is_empty() && k.kids.is_empty() && k.lines.is_empty() {
             out.push_str(&format!("{pad}{head}{} {{ }}\n", k.ty));
         } else {
             out.push_str(&format!("{pad}{head}{} {{\n", k.ty));
-            render(k, &format!("{pad}    "), &here, names, out, flags, once);
+            render(k, &format!("{pad}    "), &here, names, out, flags, told);
             out.push_str(&format!("{pad}}}\n"));
         }
     }
+}
+
+/// The words a button or a field is known by: its own, those of a part in it, or
+/// what a screen reader says of it.
+fn words_on(k: &Node) -> Option<String> {
+    let of = |names: &[&str]| {
+        (k.members.iter())
+            .filter(|(n, _)| names.contains(&n.as_str()))
+            .map(|(_, v)| v.text.trim())
+            .filter(|w| w.starts_with('"') && w.ends_with('"') && w.len() > 2)
+            .map(|w| w[1..w.len() - 1].replace("\\\"", "\"").replace("\\n", " "))
+            .find(|w| !w.trim().is_empty())
+    };
+    of(&["label", "text"])
+        .or_else(|| k.kids.iter().find_map(words_on))
+        .or_else(|| of(&["accessible-label"]))
 }
 
 fn all_names(n: &Node, out: &mut HashSet<String>) {
@@ -1351,7 +1855,7 @@ pub fn copy_screen(p: &Project, from: &str, name: &str, seen: Option<&Seen>) -> 
         }
         None => {
             let c = t.elems[e].comp;
-            let sc = cp.scope(c, false, None);
+            let sc = cp.scope_of_copied(c, false);
             (e, sc)
         }
     };
@@ -1363,6 +1867,10 @@ pub fn copy_screen(p: &Project, from: &str, name: &str, seen: Option<&Seen>) -> 
     .ok_or_else(|| StudioError(format!("Studio could not copy “{}”.", s.title)))?;
     node.name = None;
     node.cond = None;
+    if cp.held.is_some() {
+        // Its place in the wallet's window is not one in its own page.
+        node.members.retain(|(n, _)| n != "x" && n != "y");
+    }
     // Where it came from, and the original at the start of a row of copies.
     let original = if s.yours {
         let f = t
@@ -1423,6 +1931,20 @@ pub fn copy_screen(p: &Project, from: &str, name: &str, seen: Option<&Seen>) -> 
             ],
             ..Node::default()
         };
+        // A step shorter than its wizard's page is stretched to it there.
+        if let Some(h) = cp.stretched(root)
+            && !node.members.iter().any(|(n, _)| n == "min-height")
+        {
+            node.members
+                .push(("min-height".into(), say(&format!("{h}px"))));
+        }
+        if let Some(h) = cp.loose_head(root)
+            && let Some(head) = node.kids.first_mut()
+            && !head.members.iter().any(|(n, _)| n == "min-height")
+        {
+            head.members
+                .push(("min-height".into(), say(&format!("{h}px"))));
+        }
         let body = Node {
             name: Some(body_name.clone()),
             ty: "VerticalLayout".into(),
@@ -1466,12 +1988,42 @@ pub fn copy_screen(p: &Project, from: &str, name: &str, seen: Option<&Seen>) -> 
             ),
         });
     }
+    // A dialog that shades the whole window lies over a page of the wallet.
+    let over_page = s.kind == "dialog"
+        && cp
+            .held
+            .as_ref()
+            .and_then(|h| h.part(&t, root, &[], &cp.rows))
+            .is_some_and(|p| p.rect[2] >= 1000.0 && p.rect[3] >= 1000.0);
+    if over_page {
+        let line = "the page behind the dialog: a copy holds the dialog alone";
+        node.once.push((line.into(), vec![]));
+        cp.unlike.borrow_mut().push(line.into());
+    }
+    // A screen with a ground of its own hides the shell's.
+    if !node.members.iter().any(|(n, _)| n == "background")
+        && let Some(g) = cp.ground(root, step, &node.ty)
+    {
+        // Nothing lies behind the parts of a layout.
+        if node.ty.ends_with("Layout") {
+            node = Node {
+                ty: "Rectangle".into(),
+                kids: vec![node],
+                ..Node::default()
+            };
+        }
+        node.kids.push(g);
+    }
     let mut body = String::new();
     let mut found = vec![];
-    let mut about = BTreeMap::new();
+    let mut told = Told::default();
     render(
-        &node, "    ", &comp, &names, &mut body, &mut found, &mut about,
+        &node, "    ", &comp, &names, &mut body, &mut found, &mut told,
     );
+    let Told {
+        once: mut about,
+        live: mut lives,
+    } = told;
     let mut head = String::new();
     if !cp.std.is_empty() {
         let v: Vec<&str> = cp.std.iter().map(String::as_str).collect();
@@ -1519,6 +2071,13 @@ pub fn copy_screen(p: &Project, from: &str, name: &str, seen: Option<&Seen>) -> 
         about = source
             .and_then(|f| crate::export::kept_once(p, &f.text))
             .unwrap_or_default();
+    }
+    // A copy of a copy made before Studio kept them has none either.
+    let mut live_known = true;
+    if inherited.is_some() {
+        let kept = source.and_then(|f| crate::export::kept_live(p, &f.text));
+        live_known = kept.is_some();
+        lives = kept.unwrap_or_default();
     }
     for line in cp.unlike.borrow().iter() {
         if !unlike.contains(line) {
@@ -1587,6 +2146,12 @@ export component {comp_name} inherits {ty} {{
         crate::export::once_path(&kept),
         serde_json::to_string_pretty(&about).unwrap_or_default(),
     );
+    let live_file = live_known.then(|| {
+        (
+            crate::export::live_path(&kept),
+            serde_json::to_string_pretty(&lives).unwrap_or_default(),
+        )
+    });
     let mut o = yours::make_screen(
         p,
         &t,
@@ -1598,10 +2163,15 @@ export component {comp_name} inherits {ty} {{
         ),
         flags,
         (
-            vec![(kept, first), was, from_base, about],
+            [(kept, first), was, from_base, about]
+                .into_iter()
+                .chain(live_file)
+                .collect(),
             read_from(p, &cp)?,
         ),
     )?;
+    // One sentence with their number, below; Review has each.
+    o.counted = true;
     let not_alike = if unlike.is_empty() {
         ""
     } else {

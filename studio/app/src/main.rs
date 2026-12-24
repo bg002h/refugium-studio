@@ -3,6 +3,7 @@
 //! show comes in on standard input, what is clicked goes out on standard
 //! output. It is never part of the wallet itself.
 
+mod drawn;
 mod overlay;
 mod pos;
 mod samples;
@@ -33,6 +34,8 @@ struct State {
     known: RefCell<pos::Stamp>,
     /// A change is being waited for.
     waiting: RefCell<bool>,
+    /// A change loaded, and was read, before Studio's word of it came.
+    noticed: RefCell<bool>,
     app: slint::Weak<AppWindow>,
     session: mr_gui::shell::Installed,
     project: studio_engine::Project,
@@ -47,6 +50,8 @@ struct State {
     clicked: RefCell<LogicalPoint>,
     last_route: RefCell<String>,
     ids: RefCell<String>,
+    /// The picture the copy check keeps.
+    kept: RefCell<Option<mr_gui::screenshot::Frame>>,
 }
 
 fn say(v: Value) {
@@ -112,6 +117,23 @@ impl State {
             .collect()
     }
 
+    /// What the parts beside an element, and beside each part around it, say
+    /// now, so that a move names what it passed by what is on the screen.
+    fn beside(&self, e: usize) -> Vec<(String, String)> {
+        let map = self.map.borrow();
+        let shot = self.places.borrow();
+        std::iter::successors(map.tree.elems[e].parent, |&e| map.tree.elems[e].parent)
+            .flat_map(|p| &map.tree.elems[p].children)
+            .filter_map(|&c| {
+                let said = shot.1.words_of(&map.tree, c).into_iter().map(|s| s.text);
+                let words = said
+                    .into_iter()
+                    .find(|s| s.chars().any(char::is_alphabetic))?;
+                Some((map.tree.address(c), words))
+            })
+            .collect()
+    }
+
     /// `whole`: every copy of the last part, not only the one under the pointer.
     fn describe(&self, chain: &[Hit], pick: usize, whole: bool) -> Value {
         let map = self.map.borrow();
@@ -140,6 +162,8 @@ impl State {
             "others": others,
             "gone": chain.iter().flat_map(|h| self.gone(h.elem))
                 .collect::<std::collections::BTreeSet<_>>(),
+            "beside": chain.iter().flat_map(|h| self.beside(h.elem))
+                .collect::<std::collections::BTreeMap<_, _>>(),
             "chain": chain.iter().enumerate().map(|(i, h)| {
                 let words = words(h, whole && i == last).into_iter().map(|s| s.text)
                     .find(|s| s.chars().any(char::is_alphabetic));
@@ -494,21 +518,8 @@ impl State {
             // What a copy of the screen keeps: the parts that show and the
             // words, as the app shows them now.
             "seen" => {
-                self.moved();
-                self.look(&app);
-                let map = self.map.borrow();
-                let (shown, words) = self.places.borrow().1.everything(&map.tree);
-                let shown: Vec<String> = shown.iter().map(|&e| map.tree.address(e)).collect();
-                let texts: Vec<Value> = words
-                    .into_iter()
-                    .filter(|w| !w.text.is_empty())
-                    .map(|w| {
-                        let at: Vec<String> = w.at.iter().map(|&e| map.tree.address(e)).collect();
-                        json!({"text": w.text, "at": at, "field": w.field})
-                    })
-                    .collect();
-                say(json!({"ev": "seen", "from": v["from"], "name": v["name"],
-                    "shown": shown, "texts": texts}));
+                unfocus(&app);
+                say(all_seen(&self.map.borrow(), &app, &v["from"], &v["name"]));
             }
             "texts" => {
                 self.moved();
@@ -548,6 +559,64 @@ impl State {
                 say(json!({"ev": "shot", "out": out, "remark": remark,
                     "problem": r.err()}));
             }
+            // The copy check (studio/engine/examples/copy_look.rs): the picture of
+            // a part is kept, and one of its copy is held against it.
+            "keep" | "against" => {
+                unfocus(&app);
+                self.moved();
+                self.look(&app);
+                let r = {
+                    let map = self.map.borrow();
+                    let e = map.tree.find(&s("address")).ok();
+                    e.map(|e| self.places.borrow().1.rects(&map.tree, e))
+                        .and_then(|v| v.into_iter().reduce(|a, b| a.union(&b)))
+                };
+                // A place of the window in it, when one is named.
+                let place: Option<[f32; 4]> = serde_json::from_value(v["in"].clone()).ok();
+                let r = r.map(|r| match place {
+                    Some([x, y, w, h]) => LogicalRect::new([x, y].into(), [w, h].into()),
+                    None => r,
+                });
+                // Only as much of the copy as was seen of the screen.
+                let r = r.map(|mut r| {
+                    if let Some(was) = self
+                        .kept
+                        .borrow()
+                        .as_ref()
+                        .filter(|_| s("cmd") == "against")
+                    {
+                        let k = app.window().scale_factor();
+                        // What it has outside the window is not seen.
+                        r = r
+                            .intersection(&LogicalRect::new([0., 0.].into(), [1e5, 1e5].into()))
+                            .unwrap_or(r);
+                        r.size.width = r.size.width.min(was.width as f32 / k);
+                        r.size.height = r.size.height.min(was.height as f32 / k);
+                    }
+                    r
+                });
+                let out = s("out");
+                let got = r
+                    .ok_or_else(|| "the part does not show".to_owned())
+                    .and_then(|r| Ok((r, part_picture(&app, &r)?)));
+                match got {
+                    Err(e) => say(json!({"ev": s("cmd"), "problem": e})),
+                    Ok((r, now)) => {
+                        let wrote = mr_gui::screenshot::write_png(&now, std::path::Path::new(&out));
+                        let mut v = json!({"ev": s("cmd"), "rect": rect(&r),
+                            "problem": wrote.err().map(|e| e.to_string())});
+                        if s("cmd") == "keep" {
+                            *self.kept.borrow_mut() = Some(now);
+                        } else if let Some(was) = &*self.kept.borrow() {
+                            let (off, of, spot) = unlike(was, &now);
+                            v["spot"] = spot.into();
+                            v["off"] = off.into();
+                            v["of"] = of.into();
+                        }
+                        say(v);
+                    }
+                }
+            }
             "quit" => {
                 let _ = slint::quit_event_loop();
             }
@@ -559,7 +628,7 @@ impl State {
         let me = self.clone();
         slint::Timer::single_shot(Duration::from_millis(60), move || {
             let Some(app) = me.app.upgrade() else { return };
-            let new = pos::stamp(&app).at != me.known.borrow().at;
+            let new = me.noticed.replace(false) || pos::stamp(&app).at != me.known.borrow().at;
             if !new && since.elapsed() < Duration::from_secs(12) {
                 me.wait_reload(select, since);
                 return;
@@ -716,6 +785,93 @@ fn project_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// Everything the window shows and holds, for a copy of the screen.
+fn all_seen(map: &Map, app: &AppWindow, from: &Value, name: &Value) -> Value {
+    let whole = map.whole(app);
+    let (shown, words) = whole.everything(&map.tree);
+    let shown: Vec<String> = shown.iter().map(|&e| map.tree.address(e)).collect();
+    let texts: Vec<Value> = words
+        .into_iter()
+        .filter(|w| !w.text.is_empty())
+        .map(|w| {
+            let at: Vec<String> = w.at.iter().map(|&e| map.tree.address(e)).collect();
+            json!({"text": w.text, "at": at, "field": w.field})
+        })
+        .collect();
+    json!({"ev": "seen", "from": from, "name": name,
+        "shown": shown, "texts": texts, "state": map.state(app),
+        "parts": whole.parts(&map.tree)})
+}
+
+/// No part has the keyboard: the ring around the one that had it is no part of
+/// a screen's look.
+fn unfocus(app: &AppWindow) {
+    let w = i_slint_core::window::WindowInner::from_pub(app.window());
+    let at = w.focus_item.borrow().upgrade();
+    if let Some(item) = at {
+        w.set_focus_item(&item, false, i_slint_core::items::FocusReason::Programmatic);
+    }
+}
+
+/// The part of the window inside `r`, as a picture.
+fn part_picture(app: &AppWindow, r: &LogicalRect) -> Result<mr_gui::screenshot::Frame, String> {
+    let img = app
+        .window()
+        .take_snapshot()
+        .map_err(|e| format!("the app could not take a picture of itself: {e}"))?;
+    let s = app.window().scale_factor();
+    let at = |v: f32, most: u32| (v * s).round().clamp(0.0, most as f32) as usize;
+    let (x0, x1) = (at(r.min_x(), img.width()), at(r.max_x(), img.width()));
+    let (y0, y1) = (at(r.min_y(), img.height()), at(r.max_y(), img.height()));
+    let mut rgb = Vec::with_capacity((x1 - x0) * (y1 - y0) * 3);
+    for y in y0..y1 {
+        for px in &img.as_slice()[y * img.width() as usize..][x0..x1] {
+            rgb.extend([px.r, px.g, px.b]);
+        }
+    }
+    Ok(mr_gui::screenshot::Frame {
+        width: (x1 - x0) as u32,
+        height: (y1 - y0) as u32,
+        rgb,
+    })
+}
+
+/// How many points of two pictures differ by more than the eye passes over, of
+/// how many, and of a hundred points of the square of 32 where most do. A point only
+/// one of them has differs. A button gone is little of a picture and all of a
+/// square.
+fn unlike(a: &mr_gui::screenshot::Frame, b: &mr_gui::screenshot::Frame) -> (u64, u64, u64) {
+    let at = |f: &mr_gui::screenshot::Frame, x: u32, y: u32| -> Option<[u8; 3]> {
+        if x >= f.width || y >= f.height {
+            return None;
+        }
+        let i = (y as usize * f.width as usize + x as usize) * 3;
+        f.rgb.get(i..i + 3).and_then(|p| p.try_into().ok())
+    };
+    let (w, h) = (a.width.max(b.width), a.height.max(b.height));
+    let mut off = 0;
+    // Counted in squares of 16: a square of 32 is four of them.
+    let (cw, ch) = (w as usize / 16 + 1, h as usize / 16 + 1);
+    let mut cells = vec![0u64; cw * ch];
+    for y in 0..h {
+        for x in 0..w {
+            let same = match (at(a, x, y), at(b, x, y)) {
+                (Some(p), Some(q)) => p.iter().zip(q).all(|(p, q)| p.abs_diff(q) <= 24),
+                _ => false,
+            };
+            off += u64::from(!same);
+            cells[y as usize / 16 * cw + x as usize / 16] += u64::from(!same);
+        }
+    }
+    let four = |i: usize| cells[i] + cells[i + 1] + cells[i + cw] + cells[i + cw + 1];
+    let spot = (0..ch - 1)
+        .flat_map(|y| (0..cw - 1).map(move |x| y * cw + x))
+        .map(four)
+        .max()
+        .unwrap_or(0);
+    (off, u64::from(w) * u64::from(h), spot * 100 / 1024)
+}
+
 /// Write a picture of the app's window with an orange frame around each of
 /// `rects`; how many frames are inside the window.
 fn shot(app: &AppWindow, rects: &[LogicalRect], out: &std::path::Path) -> Result<usize, String> {
@@ -776,6 +932,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     // Nothing of the real app's settings is read or written.
     mr_gui::grid_round::set_settings_dir(None);
+    if std::env::args().any(|a| a == "--drawn") {
+        return drawn::run(&studio_engine::Project::open(&project_root())?);
+    }
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name(arg("--renderer").unwrap_or_else(|| "femtovg".into()))
@@ -819,8 +978,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         clicked: RefCell::default(),
         last_route: RefCell::default(),
         ids: RefCell::default(),
+        kept: RefCell::default(),
         known: RefCell::new(pos::stamp(&app)),
         waiting: RefCell::new(false),
+        noticed: RefCell::new(false),
     });
     let me = state.clone();
     app.window()
@@ -840,6 +1001,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let sel = *me.selected.borrow();
                     let a = sel.map(|e| me.map.borrow().tree.address(e));
                     let _ = me.read_again(&app, a);
+                    me.noticed.replace(true);
                 }
                 let r = samples::route_name(&app);
                 if *me.last_route.borrow() != r {

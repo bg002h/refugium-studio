@@ -617,6 +617,57 @@ pub fn spread(p: &Project, t: &Tree, address: &str) -> Option<String> {
     ))
 }
 
+/// "The picture will show in 3 places on 1 screen: …", for a picture put at the
+/// element `e`: what the Art tab says before the press.
+pub fn picture_shows(t: &Tree, all: &[Screen], e: usize) -> String {
+    let (on, every) = showing(t, all, e);
+    if every {
+        return "The picture will show in the frame around every screen.".into();
+    }
+    let ends: Vec<(usize, usize)> = (all.iter().filter(|s| !s.address.is_empty()))
+        .filter_map(|s| t.find(&s.address).ok())
+        .fold(vec![], |mut v: Vec<(usize, usize)>, e| {
+            match v.iter_mut().find(|x| x.0 == e) {
+                Some(x) => x.1 += 1,
+                None => v.push((e, 1)),
+            }
+            v
+        });
+    let (mut places, mut listed) = (0, false);
+    // Each way out from the part to a screen is a place; no way is longer than
+    // the parts are deep.
+    let mut todo = vec![(e, 0)];
+    while let Some((e, deep)) = todo.pop().filter(|_| places < 999) {
+        listed |= t.elems[e].wrap == crate::slint_tree::Wrap::For;
+        if let Some(x) = ends.iter().find(|x| x.0 == e) {
+            places += x.1;
+        } else if let Some(p) = t.elems[e].parent {
+            todo.push((p, deep));
+        } else if deep < 20 {
+            todo.extend(t.uses(t.elems[e].comp).into_iter().map(|u| (u, deep + 1)));
+        }
+    }
+    let count = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+    let more = match on.len() {
+        0..=4 => String::new(),
+        n => format!("; and {} more", n - 4),
+    };
+    let list = if listed {
+        " In a list it shows once for every entry."
+    } else {
+        ""
+    };
+    if on.is_empty() {
+        return "No screen of the list shows this part, so none will show the picture.".into();
+    }
+    format!(
+        "The picture will show in {} on {}: {}{more}.{list}",
+        count(places.max(on.len()), "place"),
+        count(on.len(), "screen"),
+        on[..on.len().min(4)].join("; ")
+    )
+}
+
 /// The screens a button can open, in the order the part panel lists them:
 /// Your screens first (the ones a holder wires most), then the originals.
 pub fn button_targets(all: &[Screen]) -> Vec<&Screen> {

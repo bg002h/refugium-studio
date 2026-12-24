@@ -1,0 +1,180 @@
+// The time line of each deposit's wait and the Activity table, drawn as the
+// wallet's own wallet screen draws them.
+import { Theme } from "../theme.slint";
+import { Icon } from "../widgets.slint";
+import { VDeposit, Variants, VWallet } from "variants-data.slint";
+import { Glyphs, Quiet, Words } from "variants-parts.slint";
+
+component Small inherits Text {
+    font-family: Theme.body;
+    font-size: Theme.tag-min;
+    color: Theme.caption;
+}
+
+component Mono inherits Text {
+    font-family: Theme.mono;
+    font-size: Theme.body-min;
+    color: Theme.text;
+}
+
+// One deposit: what is done of its wait, then what remains, on a line that
+// runs from 12 months ago to 12 months ahead with today in the middle.
+component Lane inherits Rectangle {
+    in property <VDeposit> d;
+    in property <bool> oldest;
+    in property <bool> amber;
+    property <length> label-w: 112px;
+    property <length> track: root.width - root.label-w;
+    property <length> today: root.label-w + root.track / 2;
+    property <length> from: root.today - root.track * min(root.d.ago, 365) / 730;
+    property <length> to: root.today + root.track * min(root.d.ahead, 365) / 730;
+    // Where there is room the words stand after the bar, else under it.
+    property <bool> beside: root.width - root.to - 8px >= 190px;
+    height: root.beside ? 40px : 60px;
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.label-w;
+        alignment: start;
+        Mono { text: root.d.amount + " BTC"; }
+        Small { text: root.oldest ? "oldest: the ring" : "its own wait"; }
+    }
+    Rectangle {
+        x: root.from;
+        y: 6px;
+        width: root.today - root.from;
+        height: 10px;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: Theme.empty-bar;
+        background: Theme.line;
+    }
+    Rectangle {
+        x: root.today;
+        y: 6px;
+        width: root.to - root.today;
+        height: 10px;
+        border-radius: 5px;
+        background: root.amber ? Theme.amber : @linear-gradient(90deg, Theme.frost 0%, Theme.ice-deep 100%);
+    }
+    // Today: one line down the lanes, broken where words stand under a bar.
+    Rectangle {
+        x: root.today - 1px;
+        y: 0px;
+        width: 2px;
+        height: root.beside ? parent.height + Theme.sp-6 : 20px;
+        background: Theme.text;
+    }
+    Small {
+        x: root.beside ? root.to + 8px : root.label-w;
+        y: root.beside ? 2px : 20px;
+        width: root.width - self.x;
+        text: root.d.left + ", ends about " + root.d.end;
+        wrap: word-wrap;
+    }
+}
+
+export component TimeLine inherits VerticalLayout {
+    in property <VWallet> w;
+    spacing: Theme.sp-6;
+    if root.w.no-wait: Words {
+        text: "No wait runs here: there is nothing to draw on this time line.";
+    }
+    if root.w.empty: Words {
+        text: "No coins here yet: the time line fills when coins arrive.";
+    }
+    if !root.w.no-wait && !root.w.empty: Rectangle {
+        height: 18px;
+        property <length> track: self.width - 112px;
+        for t[i] in ["12 months ago", "6 months ago", "Today", "in 6 months", "in 12 months"]: Small {
+            x: clamp(112px + parent.track * i / 4 - self.preferred-width / 2, 0px, parent.width - self.preferred-width);
+            // A narrow card keeps the ends and today: the halves would run
+            // into them.
+            visible: parent.track >= 440px || (i != 1 && i != 3);
+            text: t;
+            color: i == 2 ? Theme.text : Theme.caption;
+            font-weight: i == 2 ? 600 : 400;
+        }
+    }
+    if !root.w.no-wait && !root.w.empty: Rectangle {
+        preferred-height: lanes.preferred-height;
+        lanes := VerticalLayout {
+            spacing: Theme.sp-6;
+            for d[i] in Variants.deposits(root.w): Lane {
+                d: d;
+                oldest: i == 0;
+                amber: i == 0 && root.w.warned;
+            }
+        }
+    }
+}
+
+component Cells inherits HorizontalLayout {
+    in property <string> when;
+    in property <string> what;
+    in property <string> sum;
+    in property <string> opens;
+    in property <bool> head;
+    in property <string> block;
+    spacing: Theme.sp-10;
+    Small {
+        width: 130px;
+        text: root.when;
+        font-family: root.head ? Theme.body : Theme.mono;
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.sp-6;
+            if !root.head: Icon {
+                d: Glyphs.receive;
+                width: 14px;
+                height: 14px;
+            }
+            Small {
+                text: root.what;
+                color: root.head ? Theme.caption : Theme.text;
+                font-size: root.head ? Theme.tag-min : Theme.body-min;
+            }
+        }
+        if !root.head: Small { text: root.block; }
+    }
+    Mono {
+        width: 96px;
+        text: root.sum;
+        horizontal-alignment: right;
+        font-size: root.head ? Theme.tag-min : Theme.body-min;
+        color: root.head ? Theme.caption : Theme.text;
+    }
+    Small {
+        width: 130px;
+        text: root.opens;
+        font-family: root.head ? Theme.body : Theme.mono;
+    }
+}
+
+export component Activity inherits VerticalLayout {
+    in property <VWallet> w;
+    spacing: Theme.sp-8;
+    if root.w.empty: Words { text: "No activity yet."; }
+    if !root.w.empty: Cells {
+        head: true;
+        when: "When";
+        what: "What";
+        sum: "Amount";
+        opens: "Opens";
+    }
+    for d in Variants.deposits(root.w): VerticalLayout {
+        spacing: Theme.sp-8;
+        Rectangle { height: 1px; background: Theme.line-soft; }
+        Cells {
+            when: d.date;
+            what: "Received";
+            block: "block " + d.block;
+            sum: "+" + d.amount + " BTC";
+            opens: root.w.no-wait ? "open" : d.end;
+        }
+    }
+}

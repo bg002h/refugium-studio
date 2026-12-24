@@ -2,52 +2,17 @@
 //! to in JSON lines.
 
 use std::io::{BufRead, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use studio_engine::Project;
 use studio_engine::projects::run_dir;
+pub use studio_engine::shots::{build, program};
 
 pub struct App {
     child: Child,
-}
-
-pub fn program(p: &Project) -> PathBuf {
-    run_dir(p).join("mr-studio-app")
-}
-
-/// Build the app in the project: its path is in the program, which is how it
-/// knows which source to show and watch.
-pub fn build(p: &Project) -> Result<PathBuf, String> {
-    let target = run_dir(p).join("target");
-    let o = Command::new("cargo")
-        .current_dir(p.root().join("studio"))
-        .args(["build", "-q", "--locked", "-p", "studio-app"])
-        .env("CARGO_TARGET_DIR", &target)
-        .env("SLINT_LIVE_PREVIEW", "1")
-        .output()
-        .map_err(|e| format!("cargo could not be started: {e}"))?;
-    if !o.status.success() {
-        let e = String::from_utf8_lossy(&o.stderr).into_owned();
-        let _ = std::fs::create_dir_all(run_dir(p));
-        let log = run_dir(p).join("build.log");
-        let _ = std::fs::write(&log, &e);
-        let first = e.lines().find(|l| l.starts_with("error")).unwrap_or("");
-        return Err(format!("{first} (all of it: {})", log.display()));
-    }
-    let to = program(p);
-    let made = target.join("debug/mr-studio-app");
-    std::fs::create_dir_all(run_dir(p))
-        .and_then(|()| {
-            // A running program's file can't be written, but it can be replaced.
-            let new = to.with_extension("new");
-            std::fs::copy(&made, &new)?;
-            std::fs::rename(&new, &to)
-        })
-        .map_err(|e| format!("{}: {e}", to.display()))?;
-    Ok(to)
 }
 
 /// Hold the project for this window while it runs.

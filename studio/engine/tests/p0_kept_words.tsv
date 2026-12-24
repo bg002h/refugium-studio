@@ -555,7 +555,7 @@ crates/refugium-view/src/create/sitting/offline.rs	"refugium-approval-{}.json"	1
 crates/refugium-view/src/create/sitting/offline.rs	"refugium-offline-result-"	1	token
 crates/refugium-view/src/create/sitting/offline.rs	"refugium-offline-result-1"	2	command
 crates/refugium-view/src/create/sitting/offline.rs	"refugium-offline-result-2"	1	command
-crates/refugium-view/src/create/sitting/offline.rs	"refugium-offline-sitting-2"	1	command
+crates/refugium-view/src/create/sitting/offline.rs	"refugium-offline-sitting-3"	1	command
 crates/refugium-view/src/create/sitting/offline.rs	"refugium-result-{approval}.sha256"	1	token
 crates/refugium-view/src/create/sitting/offline.rs	"refugium-result-{}.json"	1	file
 crates/refugium-view/src/create/sitting/offline.rs	"refugium-sitting-receipt-"	1	token
@@ -1058,8 +1058,8 @@ crates/refugium-view/src/kits/check.rs	"gone"	1	token
 crates/refugium-view/src/kits/check.rs	"packed"	1	token
 crates/refugium-view/src/kits/check.rs	"paper"	1	token
 crates/refugium-view/src/kits/check.rs	"steel"	1	token
+crates/refugium-view/src/kits/cover.rs	"%-d %B %Y"	1	record
 crates/refugium-view/src/kits/cover.rs	", or with "	1	compared
-crates/refugium-view/src/kits/cover.rs	"SEED {l}"	1	token
 crates/refugium-view/src/kits/cover.rs	"SEED {}"	1	token
 crates/refugium-view/src/kits/cover.rs	"alone"	1	token
 crates/refugium-view/src/kits/cover.rs	"bag"	1	token
@@ -1078,9 +1078,18 @@ crates/refugium-view/src/kits/files.rs	"mr1"	1	token
 crates/refugium-view/src/kits/files.rs	"refugium-kit-page-{name}-{}.html"	1	token
 crates/refugium-view/src/kits/files.rs	"refugium-kit-print-{}-{name}.txt"	1	file
 crates/refugium-view/src/kits/files.rs	"refugium-kit-{}-{name}-{x}.txt"	1	file
+crates/refugium-view/src/kits/gone.rs	"%-d %B %Y"	1	record
+crates/refugium-view/src/kits/gone.rs	"%Y-%m-%d"	1	token
+crates/refugium-view/src/kits/gone.rs	", expected between <month year> and <month year>"	1	compared
+crates/refugium-view/src/kits/gone.rs	"<month year>"	2	key
+crates/refugium-view/src/kits/gone.rs	"block <H>"	1	compared
+crates/refugium-view/src/kits/gone.rs	"for <W> blocks (<d1> to <d2> days)"	1	compared
+crates/refugium-view/src/kits/gone.rs	"for {}"	2	token
+crates/refugium-view/src/kits/gone.rs	"{KP_82_MONTHS}{either}"	1	token
 crates/refugium-view/src/kits/mod.rs	" ({name})"	1	token
 crates/refugium-view/src/kits/mod.rs	"%Y-%m-%d"	1	token
 crates/refugium-view/src/kits/mod.rs	"@{seat}={}"	1	token
+crates/refugium-view/src/kits/mod.rs	"SEED {letter}"	1	token
 crates/refugium-view/src/kits/mod.rs	"SEED {l}"	1	token
 crates/refugium-view/src/kits/mod.rs	"SEED {}"	1	token
 crates/refugium-view/src/kits/mod.rs	"erased"	1	token
@@ -1097,12 +1106,14 @@ crates/refugium-view/src/kits/mod.rs	"unused"	1	token
 crates/refugium-view/src/kits/mod.rs	"{b:02x}"	1	token
 crates/refugium-view/src/kits/mod.rs	"{} and {last}"	1	token
 crates/refugium-view/src/kits/pack.rs	"%Y-%m-%d"	1	token
-crates/refugium-view/src/kits/pack.rs	"1z"	1	token
 crates/refugium-view/src/kits/pack.rs	"<D>"	1	key
 crates/refugium-view/src/kits/pack.rs	"<d1>"	1	key
 crates/refugium-view/src/kits/pack.rs	"SEED {letter}"	1	token
 crates/refugium-view/src/kits/pack.rs	"none"	1	token
+crates/refugium-view/src/kits/pack.rs	"{short}: DEVICE"	1	record
 crates/refugium-view/src/kits/pack.rs	"{} and {last}"	1	token
+crates/refugium-view/src/kits/page.rs	"%-d %B %Y"	1	record
+crates/refugium-view/src/kits/page.rs	"%B %Y"	1	record
 crates/refugium-view/src/kits/page.rs	"%Y-%m-%d"	2	token
 crates/refugium-view/src/kits/page.rs	"&amp;"	1	token
 crates/refugium-view/src/kits/page.rs	"&gt;"	1	token
@@ -1128,6 +1139,7 @@ crates/refugium-view/src/kits/page.rs	"box"	1	token
 crates/refugium-view/src/kits/page.rs	"card digest: {}"	1	record
 crates/refugium-view/src/kits/page.rs	"letter {letter}"	1	token
 crates/refugium-view/src/kits/page.rs	"m/{}"	1	path
+crates/refugium-view/src/kits/page.rs	"set id {set}"	1	record
 crates/refugium-view/src/kits/page.rs	"{}:@{seat}={}"	1	token
 crates/refugium-view/src/kits/people.rs	"{b:02x}"	1	token
 crates/refugium-view/src/kits/people.rs	"{slug}-{}"	1	token
@@ -1269,7 +1281,10 @@ crates/refugium-view/src/restore/lock_diag.rs	"x"	1	token
 crates/refugium-view/src/restore/lock_diag.rs	"{HOLDER_HEADER}\n{}\t{start}\t{}\n"	1	token
 crates/refugium-view/src/restore/mod.rs	"=sc:"	1	token
 crates/refugium-view/src/restore/mod.rs	"`--seat-check "	1	token
+crates/refugium-view/src/restore/mod.rs	"the brackets begin with an origin path"	1	record
 crates/refugium-view/src/restore/mod.rs	"the path begins with `m/`"	1	path
+crates/refugium-view/src/restore/mod.rs	"the record's path has no hardened step"	1	record
+crates/refugium-view/src/restore/mod.rs	"the record's xpub is at depth"	1	record
 crates/refugium-view/src/restore/mod.rs	"tpub"	1	token
 crates/refugium-view/src/restore/mod.rs	"xpub"	1	token
 crates/refugium-view/src/restore/mod.rs	"{origin}]{}"	1	token

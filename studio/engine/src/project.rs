@@ -88,7 +88,15 @@ pub struct Project {
     snapshot: Option<Arc<BTreeMap<String, String>>>,
     /// The answer of [`Project::classified`], once asked.
     classified: Arc<OnceLock<Result<()>>>,
+    /// The last edit's sentence for what it takes out of sight.
+    loss: Arc<Mutex<Option<String>>>,
+    /// Every edit is looked at as it is drawn.
+    draws: bool,
 }
+
+/// Set for the tests of everything else, which edit projects that hold no app
+/// to draw them. `scripts/studio.sh` takes it out of the environment.
+pub const NOT_DRAWN: &str = "STUDIO_NOT_DRAWN";
 
 /// `s` as one word of a shell command.
 fn quoted(s: &str) -> String {
@@ -288,7 +296,30 @@ impl Project {
             window: false,
             snapshot: None,
             classified: Arc::default(),
+            loss: Arc::default(),
+            draws: std::env::var_os(NOT_DRAWN).is_none(),
         })
+    }
+
+    /// The same project, with its edits looked at as they are drawn, or not.
+    pub fn drawing(mut self, on: bool) -> Project {
+        self.draws = on;
+        self
+    }
+
+    pub(crate) fn draws(&self) -> bool {
+        self.draws
+    }
+
+    /// The last edit's sentence for what it takes out of sight.
+    pub(crate) fn loss(&self) -> Option<String> {
+        self.loss.lock().ok().and_then(|l| l.clone())
+    }
+
+    pub(crate) fn set_loss(&self, loss: Option<String>) {
+        if let Ok(mut l) = self.loss.lock() {
+            *l = loss;
+        }
     }
 
     /// The same project, for an edit somebody gave a reason for. Nothing

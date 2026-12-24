@@ -41,3 +41,27 @@ pub fn check_ui(p: &Project, over: &BTreeMap<String, String>) -> Result<()> {
     }
     Ok(())
 }
+
+/// Said when a build failed and the edit is not why.
+pub const NOT_THE_EDIT: &str = "The app does not build here, and this edit is not why";
+
+/// Whether a build failed at a line of the project's own source, by what cargo
+/// said: only then can an edit be why. A tool that is missing, a full disk or a
+/// broken compiler cache names no such line.
+pub fn failed_in_source(p: &Project, said: &str) -> bool {
+    let mut error = false;
+    for l in said.lines() {
+        if l.starts_with("error") || l.starts_with("warning") {
+            error = l.starts_with("error");
+        }
+        let Some(at) = l.trim_start().strip_prefix("--> ").filter(|_| error) else {
+            continue;
+        };
+        // `path:line:column`; the path of another crate is a whole one.
+        let file = std::path::Path::new(at.rsplitn(3, ':').last().unwrap_or(at));
+        if file.is_relative() || file.starts_with(p.root()) {
+            return true;
+        }
+    }
+    false
+}

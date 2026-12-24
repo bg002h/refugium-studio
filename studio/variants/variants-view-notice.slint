@@ -1,0 +1,11 @@
+// What the wallet's screen says when an epoch also holds coins in a variant and
+// the version does not show variants (boards VariantHiddenRuled and
+// VariantsRuledV3): the epoch's main wallet as this version shows it, with the
+// notice in its place under the title.
+import { VariantsWallet } from "variants-view-wallet.slint";
+
+export component VariantsNotice inherits VariantsWallet {
+    cell: 4;
+    wallet: 0;
+    hidden: true;
+}

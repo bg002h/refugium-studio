@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Convert simple <text> elements (x, y, font-family, font-size, font-weight,
 text-anchor, fill) in an SVG into <path> outlines, so the picture needs no
-fonts. Usage: svg_text_to_path.py in.svg out.svg"""
+fonts. Usage: svg_text_to_path.py [--font "FAMILY:WEIGHT=PATH"]... in.svg out.svg
+--font gives the file to use for one family and weight as the SVG names them,
+whatever the file is called (IBM Plex or Refugium)."""
 import re, sys, html
 from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
@@ -28,8 +30,9 @@ def ui_font(family, bold, weight):
         return UI + ("IBMPlexSans-600.ttf" if weight >= 600 else "IBMPlexSans-500.ttf" if weight >= 500 else "IBMPlexSans-400.ttf")
     return None
 _cache = {}
+GIVEN = {}  # (family in lower case, weight) -> font file, from --font
 def font(fam, bold, weight=400):
-    path = ui_font(fam, bold, weight) or FONTS[(fam, bold)]
+    path = GIVEN.get((fam.lower(), weight)) or ui_font(fam, bold, weight) or FONTS[(fam, bold)]
     k = path
     if k not in _cache:
         f = TTFont(path); _cache[k] = (f, f.getGlyphSet(), f.getBestCmap(), f["head"].unitsPerEm, f["hmtx"])
@@ -83,4 +86,17 @@ def main(i, o):
     s = TEXT.sub(conv, s)
     s = re.sub(r'\s*font-family="[^"]*"', "", s)
     open(o, "w", encoding="utf-8").write(s)
-if __name__ == "__main__": main(*sys.argv[1:3])
+
+def run(argv):
+    args = list(argv)
+    GIVEN.clear()
+    while args and args[0] == "--font":
+        if len(args) < 2 or "=" not in args[1] or ":" not in args[1].split("=", 1)[0]:
+            raise SystemExit('--font takes "FAMILY:WEIGHT=PATH"')
+        name, path = args[1].split("=", 1)
+        family, weight = name.rsplit(":", 1)
+        GIVEN[(family.lower(), int(weight))] = path
+        del args[:2]
+    main(*args[:2])
+
+if __name__ == "__main__": run(sys.argv[1:])

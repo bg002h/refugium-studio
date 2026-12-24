@@ -1,0 +1,375 @@
+// The grid with its stacked cells and the list of a cell's wallets.
+import { Motion, Theme } from "../theme.slint";
+import { Callout } from "../widgets.slint";
+import { Variants, VWallet } from "variants-data.slint";
+import { Keys, Link, Press, Quiet, Stack, Tag, WaitIcon, Words } from "variants-parts.slint";
+import { YourScreens } from "nav.slint";
+
+component Cell inherits Press {
+    in property <int> cell;
+    width: 124px;
+    height: 150px;
+    ring-radius: Theme.r-14;
+    spoken: "Rainy-day refuge, " + Variants.epoch(root.cell) + ", " + Variants.total(root.cell) + ", " + Variants.tag(root.cell)
+        + (Variants.stacked(root.cell) ? ", " + Variants.wallets(root.cell).length + " wallets" : "");
+    if Variants.stacked(root.cell): Rectangle {
+        x: 6px;
+        y: parent.height + 1px;
+        width: parent.width - 12px;
+        height: 7px;
+        border-width: 1px;
+        border-color: Theme.control-edge;
+        border-bottom-left-radius: 8px;
+        border-bottom-right-radius: 8px;
+        background: Theme.panel-raised;
+    }
+    if Variants.stacked(root.cell): Rectangle {
+        x: 12px;
+        y: parent.height + 8px;
+        width: parent.width - 24px;
+        height: 6px;
+        border-width: 1px;
+        border-color: Theme.control-edge;
+        border-bottom-left-radius: 8px;
+        border-bottom-right-radius: 8px;
+        background: Theme.panel-deep;
+    }
+    Rectangle {
+        border-radius: Theme.r-14;
+        border-width: 1px;
+        border-color: Theme.line-soft;
+        background: root.hovered ? Theme.nav-active : Theme.card;
+        VerticalLayout {
+            padding: Theme.sp-8;
+            padding-top: 30px;
+            spacing: Theme.sp-6;
+            alignment: start;
+            Text {
+                text: Variants.total(root.cell);
+                font-family: Theme.mono;
+                font-size: Theme.body-min;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                alignment: center;
+                Tag {
+                    label: Variants.tag(root.cell);
+                    look: Variants.look(root.cell);
+                }
+            }
+        }
+    }
+    if Variants.stacked(root.cell): Rectangle {
+        x: parent.width - self.width - 5px;
+        y: 5px;
+        width: chip.preferred-width + 12px;
+        height: 18px;
+        border-radius: Theme.r-pill;
+        border-width: 1px;
+        border-color: Theme.control-edge;
+        background: Theme.panel-deep;
+        chip := HorizontalLayout {
+            x: 6px;
+            spacing: 3px;
+            Stack { y: (parent.height - self.height) / 2; }
+            Text {
+                text: Variants.wallets(root.cell).length;
+                font-family: Theme.mono;
+                font-size: Theme.tag-min;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+component Row inherits Press {
+    in property <VWallet> w;
+    in property <bool> at;
+    height: 56px;
+    spoken: root.w.name + ", " + root.w.left + ", " + root.w.amount + " BTC, " + root.w.tag;
+    Rectangle {
+        border-radius: Theme.r-10;
+        background: root.at || root.hovered ? Theme.nav-active : transparent;
+        HorizontalLayout {
+            padding-left: Theme.sp-10;
+            padding-right: Theme.sp-10;
+            spacing: Theme.sp-10;
+            WaitIcon {
+                w: root.w;
+                y: (parent.height - self.height) / 2;
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Words {
+                    text: root.w.name;
+                    font-weight: 600;
+                    // A wait is never cut off.
+                    wrap: word-wrap;
+                }
+                Quiet {
+                    text: root.w.left;
+                    overflow: elide;
+                    wrap: no-wrap;
+                }
+            }
+            Text {
+                text: root.w.amount + " BTC";
+                font-family: Theme.mono;
+                font-size: Theme.body-min;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                width: 100px;
+                HorizontalLayout {
+                    alignment: end;
+                    Tag {
+                        label: root.w.tag;
+                        look: root.w.look;
+                    }
+                }
+            }
+        }
+    }
+    // The line between this row and the one above it.
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.line-soft;
+    }
+}
+
+component WalletList inherits Callout {
+    in property <int> cell;
+    in property <int> grab;
+    property <bool> all: false;
+    property <int> sel: 0;
+    property <int> held: Variants.wallets(root.cell).length;
+    property <int> rows: root.held + (root.all ? 1 : 0);
+    callback close();
+    callback pick(int);
+    above: true;
+    width: 600px;
+    height: body.preferred-height;
+    drop-shadow-blur: 32px;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-color: #00000066;
+    changed grab => { keys.focus(); }
+
+    function follow() {
+        if (root.sel * 56px < -list.viewport-y) {
+            list.viewport-y = -root.sel * 56px;
+        } else if ((root.sel + 1) * 56px > list.height - list.viewport-y) {
+            list.viewport-y = list.height - (root.sel + 1) * 56px;
+        }
+    }
+
+    TouchArea { }
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.close();
+                return accept;
+            }
+            if (e.text == Key.DownArrow) {
+                Motion.pointer-input = false;
+                root.sel = min(root.sel + 1, root.rows - 1);
+                root.follow();
+                return accept;
+            }
+            if (e.text == Key.UpArrow) {
+                Motion.pointer-input = false;
+                root.sel = max(root.sel - 1, 0);
+                root.follow();
+                return accept;
+            }
+            if (e.text == Key.Return) {
+                root.pick(root.sel < root.held ? root.sel : -1);
+                return accept;
+            }
+            reject
+        }
+        body := VerticalLayout {
+            padding: Theme.sp-12;
+            spacing: Theme.sp-8;
+            HorizontalLayout {
+                Words {
+                    text: "Rainy-day refuge, " + Variants.epoch(root.cell);
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: Variants.total(root.cell);
+                    font-family: Theme.mono;
+                    font-size: Theme.body-size;
+                    color: Theme.text;
+                }
+            }
+            list := Flickable {
+                height: min(root.rows, 6) * 56px;
+                viewport-height: root.rows * 56px;
+                VerticalLayout {
+                    for w[i] in Variants.wallets(root.cell): Row {
+                        w: w;
+                        // Marked for the arrow keys, never because the list opened.
+                        at: root.sel == i && !Motion.pointer-input;
+                        clicked => { root.pick(i); }
+                    }
+                    if root.all: Row {
+                        w: Variants.empty-one;
+                        at: root.sel == root.held && !Motion.pointer-input;
+                        clicked => { root.pick(-1); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.sp-10;
+                Quiet {
+                    text: root.all
+                        ? (Variants.empties(root.cell) - 1) + " more hold no coins"
+                        : Variants.empties(root.cell) + " variants hold no coins";
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                Link {
+                    label: root.all ? "Show fewer" : "Show all " + (root.held + Variants.empties(root.cell)) + " ›";
+                    clicked => {
+                        root.all = !root.all;
+                        root.sel = 0;
+                        list.viewport-y = 0px;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Head inherits Words {
+    width: 124px;
+    horizontal-alignment: center;
+    color: Theme.caption;
+    font-size: Theme.body-min;
+}
+
+export component VariantsGrid inherits Rectangle {
+    in-out property <int> shown: Variants.open;
+    property <int> back-to: -1;
+    property <int> returns: 0;
+    property <length> first-x: 300px;
+    property <length> step: 150px;
+    property <length> row-y: 340px;
+    background: Theme.ground;
+
+    function choose(c: int) {
+        if (Variants.stacked(c)) {
+            root.shown = c;
+            Variants.open = c;
+        } else {
+            Variants.cell = c;
+            Variants.wallet = 0;
+            YourScreens.open("your-variants-wallet");
+        }
+    }
+    function dismiss() {
+        root.back-to = root.shown;
+        root.shown = -1;
+        Variants.open = -1;
+        root.returns += 1;
+    }
+
+    Keys {
+    Words {
+        x: 40px;
+        y: 24px;
+        text: "Refuge grid";
+        font-family: Theme.display;
+        font-size: Theme.fs-title-page;
+        font-weight: 600;
+    }
+    Quiet {
+        x: parent.width - self.width - 40px;
+        y: 32px;
+        text: "Example data";
+    }
+    Quiet {
+        x: 40px;
+        y: 72px;
+        width: parent.width - 80px;
+        text: "A stack icon with a number at a cell's top right, and edges below the cell like cards under a stack, mean the epoch also holds coins in variant wallets. The number is how many of its wallets hold coins. Click the cell to list them.";
+    }
+    for i in 4: Head {
+        x: root.first-x + i * root.step;
+        y: 130px;
+        text: Variants.epoch(i);
+    }
+    Words {
+        x: 40px;
+        y: 190px;
+        width: 240px;
+        text: "Winter store";
+        font-weight: 600;
+    }
+    Quiet {
+        x: 40px;
+        y: 216px;
+        width: 240px;
+        text: "Opens after 52,560 blocks (328 to 402 days) or on a date";
+    }
+    for i in 4: Rectangle {
+        x: root.first-x + i * root.step;
+        y: 160px;
+        width: 124px;
+        height: 130px;
+        border-radius: Theme.r-14;
+        border-width: 1px;
+        border-color: Theme.line-soft;
+        Quiet {
+            width: parent.width;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            text: "Empty";
+        }
+    }
+    Words {
+        x: 40px;
+        y: root.row-y + 30px;
+        width: 240px;
+        text: "Rainy-day refuge";
+        font-weight: 600;
+    }
+    Quiet {
+        x: 40px;
+        y: root.row-y + 56px;
+        width: 240px;
+        text: "Opens after 52,560 blocks (328 to 402 days) or on a date";
+    }
+    for i in 4: Cell {
+        x: root.first-x + i * root.step;
+        y: root.row-y;
+        cell: i;
+        grab: root.back-to == i ? root.returns : 0;
+        clicked => { root.choose(i); }
+    }
+    if root.shown >= 0: TouchArea {
+        clicked => { root.dismiss(); }
+    }
+    if root.shown >= 0: WalletList {
+        cell: root.shown;
+        property <length> centre: root.first-x + root.shown * root.step + 62px;
+        x: clamp(self.centre - self.width / 2, 8px, root.width - self.width - 8px);
+        y: max(8px, root.row-y - self.height - 12px);
+        aim: self.centre - self.x;
+        close => { root.dismiss(); }
+        pick(i) => {
+            Variants.cell = root.shown;
+            Variants.wallet = i;
+            YourScreens.open("your-variants-wallet");
+        }
+    }
+    }
+}

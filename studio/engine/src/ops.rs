@@ -14,7 +14,7 @@ use crate::project::{Project, Result, STUDIO_DIR, StudioError, err};
 use crate::rust_text::{RustIndex, RustText, rust_quote};
 use crate::slint_tree::{Elem, Tree, Wrap};
 use crate::texts::{self, SlintText};
-use crate::{art, check, journal};
+use crate::{art, check, drawn, journal};
 
 /// What an edit did.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -22,6 +22,9 @@ pub struct Outcome {
     pub message: String,
     /// What the edit was flagged for.
     pub flags: Vec<String>,
+    /// The warning says how many flags there are: they are not said one by one.
+    #[serde(skip)]
+    pub counted: bool,
     /// Something to know that is not a flag.
     pub warning: Option<String>,
     /// The edited element's address after the edit.
@@ -37,6 +40,13 @@ pub struct Outcome {
     /// What the reason given was taken for.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub overrides: Vec<Overridden>,
+}
+
+impl Outcome {
+    /// The flags to say after the edit.
+    pub fn told(&self) -> &[String] {
+        if self.counted { &[] } else { &self.flags }
+    }
 }
 
 /// One made edit, listed in the project.
@@ -160,6 +170,8 @@ pub(crate) struct Change {
     pub(crate) address: String,
     /// Project path to new content.
     pub(crate) text: BTreeMap<String, String>,
+    /// The same files as they were read for it.
+    read: BTreeMap<String, String>,
     pub(crate) bytes: BTreeMap<String, Vec<u8>>,
     /// Project paths of files that go away.
     pub(crate) gone: Vec<String>,
@@ -180,6 +192,11 @@ pub(crate) struct Change {
     /// One undo step with the change before it, when that is the same kind of
     /// change to the same part.
     joins: bool,
+    /// It is only made when no words at all are pushed out or hidden by it.
+    fits: bool,
+    /// The part whose box it may fill, or lie behind (`true`): a warning there
+    /// that does not show now is asked about.
+    fills: Option<(String, bool)>,
     /// Not listed among the made edits: a step of another edit.
     pub(crate) quiet: bool,
     /// A screen of yours renamed: its file, and its name before and after,
@@ -215,6 +232,7 @@ impl Change {
             will: None,
             address: address.into(),
             text: BTreeMap::new(),
+            read: BTreeMap::new(),
             bytes: BTreeMap::new(),
             gone: vec![],
             shifts: vec![],
@@ -227,6 +245,8 @@ impl Change {
             notes: None,
             on: None,
             joins: false,
+            fits: false,
+            fills: None,
             quiet: false,
             retitle: None,
             own: vec![],
@@ -245,11 +265,14 @@ impl Change {
             .cloned()
             .or_else(|| t.files.get(file).map(|f| f.text.clone()))
             .unwrap_or_default();
+        if !self.text.contains_key(&rel) {
+            self.read.insert(rel.clone(), old.clone());
+        }
         self.text.insert(rel, splice(&old, edits));
     }
 }
 
-fn list_bytes<T: Serialize>(v: &[T]) -> Result<Option<Vec<u8>>> {
+pub(crate) fn list_bytes<T: Serialize>(v: &[T]) -> Result<Option<Vec<u8>>> {
     if v.is_empty() {
         return Ok(None);
     }
@@ -264,6 +287,12 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
     p.writable()?;
     let _l = journal::lock(p)?;
     overrides::readable(p)?;
+    // Another edit can have been made while this one waited for its turn.
+    for (rel, was) in &c.read {
+        if std::fs::read_to_string(p.path(rel)).ok().as_ref() != Some(was) {
+            return err("The project changed while this edit waited. Make it again.");
+        }
+    }
     let revert = matches!(c.mode, Mode::Revert);
     // Putting a file back is a way back: it is never refused for SP-5.
     if !revert {
@@ -411,7 +440,101 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
         }
         _ => &[],
     };
-    p.set_will(c.will.clone());
+    // What reads the source as it was, before the edit is tried.
+    let entries = entries(p, &c, &source)?;
+    let wide = if ui {
+        let on = move_to(c.on.as_ref().unwrap_or(&c.address));
+        Tree::load(p)
+            .ok()
+            .and_then(|t| crate::screens::spread(p, &t, &on?))
+    } else {
+        None
+    };
+    let modes = journal::modes(p, &source);
+    // Not looked at: a change kept by hand, which needs a reason whatever it is,
+    // and a file put back as the wallet has it.
+    let looks = matches!(c.mode, Mode::Edit) && p.draws();
+    let before = if looks {
+        drawn::before(p, &source, c.words.as_ref().map(|w| w.0.as_str()))?
+    } else {
+        None
+    };
+    let mut trial = None;
+    let mut harm = drawn::Harm::default();
+    if let Some(before) = before {
+        journal::no_links(p, source.keys().map(String::as_str))?;
+        trial = Some(Trial::write(p, &source, &modes)?);
+        // What the edit takes away on purpose is asked about by its own rules: on
+        // an original screen those know warnings only, not a state or an amount.
+        let asked = |h: &&Hide| {
+            let file = h.address.split('#').next().unwrap_or_default();
+            !c.own.is_empty()
+                || p.manifest().yours_screen(file) && !crate::variants::watched_file(p, file)
+        };
+        let taken: Vec<String> = c
+            .add_hides
+            .iter()
+            .filter(asked)
+            .map(|h| h.address.clone())
+            .chain(c.shifts.iter().filter_map(|(parent, s)| match s {
+                Shift::Out(n) => Some(child(parent, *n)),
+                _ => None,
+            }))
+            .collect();
+        let gone = |a: &str| taken.iter().any(|g| within(a, g));
+        let how = drawn::Between {
+            moved: &move_to,
+            gone: &gone,
+            missing: true,
+            every: c.fits,
+        };
+        let checked;
+        (checked, harm) = std::thread::scope(|s| {
+            let check = ui.then(|| s.spawn(|| check::check_ui(p, &BTreeMap::new())));
+            let harm = before.harm(p, &how);
+            let checked = check.map_or(Ok(()), |c| {
+                c.join()
+                    .unwrap_or_else(|_| err("the compile check stopped"))
+            });
+            (checked, harm)
+        });
+        if let Err(e) = checked {
+            return err(would_not_build(&e));
+        }
+        if c.fits && !harm.lost.is_empty() {
+            return err(TOO_BIG);
+        }
+        // Longer words fill their box as a larger size does.
+        let longer = (c.words.as_ref()).is_some_and(|(was, is)| is.len() > was.len());
+        let fills = (c.fills.clone()).or_else(|| longer.then(|| (c.address.clone(), false)));
+        if harm.none()
+            && let Some((at, behind)) = fills
+        {
+            harm.undecided = before.undrawn(&at, behind);
+        }
+        if harm.none() {
+            harm.undecided = before.unshown(&c.address, !c.add_hides.is_empty());
+        }
+    }
+    let part = move_to(&c.address).unwrap_or_default();
+    let known = harm.none()
+        || overrides::covers(
+            &overrides::records(p),
+            &harm,
+            &overrides::Given::Part(&[&c.address, &part]),
+        );
+    let mut all: Vec<overrides::Found> = vec![];
+    if !known {
+        all.extend(found.iter().map(overrides::Found::again));
+        all.push(overrides::Found::covered(drawn::path_of(&source)));
+    }
+    let found = if all.is_empty() { found } else { &all };
+    let loss = (!known).then(|| harm.sentence());
+    p.set_will(match &loss {
+        Some(s) => Some(overrides::will_with(c.will.as_deref(), &c.label, s)),
+        None => c.will.clone(),
+    });
+    p.set_loss(loss);
     // A reason covers only the findings the dialog showed.
     overrides::as_shown(p, &c.label, found)?;
     // A record goes with its part, as a flag does.
@@ -436,6 +559,10 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
     if !found.is_empty() {
         let given = overrides::reason(p, &c.label, found)?;
         made = overrides::new_records(p, &was, found, &c.label, &c.address, &given);
+        for r in made.iter_mut().filter(|r| r.kind == drawn::KIND) {
+            r.lost = harm.keys();
+            r.left = drawn::seal(&source);
+        }
         said = made
             .iter()
             .map(|r| overrides::Overridden {
@@ -447,14 +574,6 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
         records.extend(made.iter().cloned());
     }
     put_in(p, &mut files, overrides::path(), list_bytes(&records)?);
-    let wide = if ui {
-        let on = move_to(c.on.as_ref().unwrap_or(&c.address));
-        Tree::load(p)
-            .ok()
-            .and_then(|t| crate::screens::spread(p, &t, &on?))
-    } else {
-        None
-    };
     let label = match &wide {
         Some(w) => format!("{}. {w}", c.label),
         None => c.label.clone(),
@@ -473,12 +592,16 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
     }
     put_in(p, &mut files, edits_path(), list_bytes(&ed)?);
 
-    let entries = entries(p, &c, &files)?;
     // Every file the change writes, before the first is.
     let record = crate::made::path();
     let kept = (!entries.is_empty()).then_some(record.as_str());
     journal::no_links(p, files.keys().map(String::as_str).chain(kept))?;
-    let modes = journal::modes(p, &files);
+    // `files` has Studio's own besides, which are written now.
+    let modes = [modes.clone(), journal::modes(p, &files)].concat();
+    let seen = trial.is_some();
+    if let Some(t) = trial {
+        t.keep();
+    }
     let write = |after: bool| -> Result<()> {
         for (rel, (b, a)) in &files {
             journal::put(p, rel, if after { a } else { b }.as_deref())?;
@@ -490,15 +613,16 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
         return Err(e);
     }
     let mut warning = None;
-    if ui && let Err(e) = check::check_ui(p, &BTreeMap::new()) {
+    if ui
+        && !seen
+        && let Err(e) = check::check_ui(p, &BTreeMap::new())
+    {
         // A file put back stays: the others changed with it go back next.
         if revert {
             warning = Some(crate::hand::does_not_compile(p));
         } else {
             write(false)?;
-            return err(format!(
-                "That edit would stop the app from building, so it was taken back. ({e})"
-            ));
+            return err(would_not_build(&e));
         }
     }
     if joins {
@@ -509,6 +633,7 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
     overrides::keep_ids(p, &made)?;
     Ok(Outcome {
         overrides: said,
+        counted: false,
         last: None,
         message: format!("{}.", label.trim_end_matches('.')),
         flags: c.add_flags.iter().map(|f| f.text.clone()).collect(),
@@ -517,6 +642,57 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
         rebuild,
         stays: revert,
     })
+}
+
+fn would_not_build(e: &StudioError) -> String {
+    format!("That edit would stop the app from building, so it was taken back. ({e})")
+}
+
+/// Whether address `a` is `part` or inside it.
+fn within(a: &str, part: &str) -> bool {
+    a == part || a.starts_with(&inside(part))
+}
+
+/// An edit's files, written to be looked at. They go back as they were unless
+/// the edit is made.
+struct Trial<'a> {
+    p: &'a Project,
+    files: &'a journal::Files,
+    modes: &'a journal::Modes,
+    made: bool,
+}
+
+impl<'a> Trial<'a> {
+    fn write(
+        p: &'a Project,
+        files: &'a journal::Files,
+        modes: &'a journal::Modes,
+    ) -> Result<Trial<'a>> {
+        let t = Trial {
+            p,
+            files,
+            modes,
+            made: false,
+        };
+        for (rel, (_, a)) in files {
+            journal::put(p, rel, a.as_deref())?;
+        }
+        Ok(t)
+    }
+
+    fn keep(mut self) {
+        self.made = true;
+    }
+}
+
+impl Drop for Trial<'_> {
+    fn drop(&mut self) {
+        if !self.made {
+            // Best effort: what cannot be written back is left to the next edit,
+            // which refuses a file that is not as Studio left it.
+            let _ = journal::put_back(self.p, self.files, self.modes);
+        }
+    }
 }
 
 /// A Warned edit is not made over a change of the same kind that has no
@@ -666,29 +842,125 @@ pub(crate) fn took_away(files: &[String]) -> String {
 
 /// Take the last change back.
 pub fn undo(p: &Project) -> Result<Outcome> {
+    p.clear_refusal();
     p.writable()?;
     overrides::readable(p)?;
-    let s = journal::undo(p)?;
+    step(p, true)
+}
+
+/// Take back an edit that turned out not to work: the way back of an edit just
+/// made, which asks nothing.
+pub fn take_back(p: &Project) -> Result<Outcome> {
+    undo(&p.clone().drawing(false))
+}
+
+/// Make the last undone change again.
+pub fn redo(p: &Project) -> Result<Outcome> {
+    p.clear_refusal();
+    p.writable()?;
+    p.classified()?;
+    overrides::readable(p)?;
+    step(p, false)
+}
+
+/// One step back or forward. When it takes a warning, a state or an amount out
+/// of sight and no reason that stands there says why, it asks for one first.
+fn step(p: &Project, back: bool) -> Result<Outcome> {
+    let go = |back: bool| {
+        if back {
+            journal::undo(p)
+        } else {
+            journal::redo(p)
+        }
+    };
+    let before = match journal::next(p, back).filter(|_| p.draws() && !p.look_only()) {
+        Some(files) => Some(drawn::before(p, &files, None)?.map(|b| (b, files))),
+        None => None,
+    };
+    let s = go(back)?;
+    let mut said = vec![];
+    if let Some((before, files)) = before.flatten() {
+        let will = if back {
+            format!("This takes back: {}.", s.label)
+        } else {
+            format!("This makes again: {}.", s.label)
+        };
+        let label = if back {
+            format!("Undo: {}", s.label)
+        } else {
+            format!("Redo: {}", s.label)
+        };
+        // Redo brings the edit's own record back with it.
+        let given = overrides::records(p);
+        match harmful(p, &before, &files, (&label, &will), &given) {
+            Ok(made) if made.is_empty() => {}
+            Ok(made) => {
+                let mut records = overrides::records(p);
+                records.extend(made.iter().cloned());
+                if let Some(b) = list_bytes(&records)? {
+                    journal::settle(p, &overrides::path(), &b)?;
+                }
+                overrides::keep_ids(p, &made)?;
+                said = overrides::said_of(&made);
+            }
+            Err(e) => {
+                go(!back)?;
+                return Err(e);
+            }
+        }
+    }
+    let did = if back { "Undone" } else { "Done again" };
     Ok(Outcome {
-        overrides: vec![],
-        message: format!("Undone: {}.", s.label),
+        overrides: said,
+        message: format!("{did}: {}.", s.label),
         rebuild: s.files.iter().any(|f| f.ends_with(".rs")),
         ..Outcome::default()
     })
 }
 
-/// Make the last undone change again.
-pub fn redo(p: &Project) -> Result<Outcome> {
-    p.writable()?;
-    p.classified()?;
-    overrides::readable(p)?;
-    let s = journal::redo(p)?;
-    Ok(Outcome {
-        overrides: vec![],
-        message: format!("Done again: {}.", s.label),
-        rebuild: s.files.iter().any(|f| f.ends_with(".rs")),
-        ..Outcome::default()
-    })
+/// After a step that is in the files: the records for what it took out of sight,
+/// or the question for want of a reason. A reason among `given` holds when it was
+/// given for a change that left the same in the same files.
+pub(crate) fn harmful(
+    p: &Project,
+    before: &drawn::Before,
+    files: &journal::Files,
+    (label, will): (&str, &str),
+    given: &[overrides::Record],
+) -> Result<Vec<overrides::Record>> {
+    let hidden = hides(p);
+    let harm = before.harm(
+        p,
+        &drawn::Between {
+            moved: &|a| Some(a.to_owned()),
+            // Hidden in what is there now: the hide asked by its own rules.
+            gone: &|a| {
+                hidden.iter().any(|h| {
+                    let file = h.address.split('#').next().unwrap_or_default();
+                    within(a, &h.address) && !crate::variants::watched_file(p, file)
+                })
+            },
+            missing: false,
+            every: false,
+        },
+    );
+    let left = drawn::seal(files);
+    if harm.none() || overrides::covers(given, &harm, &overrides::Given::Change(&left)) {
+        return Ok(vec![]);
+    }
+    let was = overrides::records(p);
+    let found = [overrides::Found::covered(drawn::path_of(files))];
+    let loss = harm.sentence();
+    p.set_will(Some(format!("{will} {loss}")));
+    p.set_loss(Some(loss));
+    overrides::as_shown(p, label, &found)?;
+    let given = overrides::reason(p, label, &found)?;
+    let mut made = overrides::new_records(p, &was, &found, label, "", &given);
+    for r in &mut made {
+        r.lost = harm.keys();
+        r.left.clone_from(&left);
+    }
+    Ok(made)
 }
 
 // ---------------------------------------------------------------- describing
@@ -735,9 +1007,24 @@ fn kind(t: &Tree, e: usize) -> &'static str {
         "group"
     } else if ["TextInput", "LineEdit", "TextEdit"].contains(&base.as_str()) {
         "input field"
+    } else if thin(t, e) {
+        "line"
     } else {
         "part"
     }
+}
+
+/// Whether an element is drawn as a line: a filled box a few points across, with
+/// nothing in it.
+fn thin(t: &Tree, e: usize) -> bool {
+    let few = |n: &str| {
+        bind_text(t, e, n)
+            .and_then(|v| v.strip_suffix("px")?.trim().parse::<f32>().ok())
+            .is_some_and(|v| v <= 4.0)
+    };
+    t.elems[e].children.is_empty()
+        && bind_text(t, e, "background").is_some()
+        && few("height") != few("width")
 }
 
 /// What to call an element in a sentence: `“Settings” (button)`.
@@ -790,6 +1077,12 @@ pub fn named(t: &Tree, e: usize, words: Option<&str>) -> String {
         return format!("“{}” ({kind})", f.replace('-', " "));
     }
     if short.is_empty() {
+        // A line or a ring is called after what it shows of the wallet.
+        if let Some(l) =
+            crate::live::of(t, e).filter(|_| ["part", "line", "drawing"].contains(&kind))
+        {
+            return format!("live {}", l.what);
+        }
         if t.comp_of(e).is_some() {
             format!("{kind} ({ty})")
         } else {
@@ -1251,6 +1544,9 @@ pub struct TextItem {
     /// Nothing says which of the places in `same` shows here: one has to be
     /// chosen before the words can be changed in one place.
     pub unsure: bool,
+    /// They live in the wallet's core: asking for other words writes a core
+    /// work order and changes nothing.
+    pub core: bool,
 }
 
 /// One more place a text is used.
@@ -1312,6 +1608,8 @@ pub struct Info {
     pub art_color: Option<String>,
     /// The screen part is used in several places.
     pub shared: Option<String>,
+    /// In how many places a picture put here will show.
+    pub art_shows: String,
     pub notes: Vec<String>,
     pub flags: Vec<String>,
     pub source: String,
@@ -1423,6 +1721,20 @@ pub fn inspect_with(
     shown: &[Shown],
     others: &[String],
 ) -> Result<Info> {
+    inspect_now(p, t, ix, address, shown, others, &[])
+}
+
+/// The same, knowing the neighbours that do not show now (`gone`): they are
+/// not counted.
+pub fn inspect_now(
+    p: &Project,
+    t: &Tree,
+    ix: &RustIndex,
+    address: &str,
+    shown: &[Shown],
+    others: &[String],
+    gone: &[String],
+) -> Result<Info> {
     let e = t.find(address)?;
     let el = &t.elems[e];
     let address = t.address(e);
@@ -1433,6 +1745,7 @@ pub fn inspect_with(
     // Words that stand over a picture are not the picture's.
     let shown = if pic.is_some() { &[][..] } else { shown };
     let (mut texts, unknown) = find_texts(t, ix, e, shown);
+    in_core(t, &mut texts);
     let placeholder = placeholder(p, t, e);
     if let Some(h) = &placeholder {
         // Shown once, under its own name.
@@ -1456,11 +1769,13 @@ pub fn inspect_with(
         holds_warning: if flags::warning(t, e, shown).is_some() {
             vec![]
         } else {
-            flags::held(t, e, shown, others)
+            flags::hidden_with(t, e, shown, others)
         },
         flag_on_hide: hide_flag(t, e, shown, others).is_some(),
-        order: mover(t, e).map(|(_, parent, i)| {
-            let n = t.elems[parent].children.len();
+        order: mover(t, e).map(|(m, parent)| {
+            let mut all = in_order(t, parent);
+            all.retain(|&k| k == m || !away(t, k, gone));
+            let (i, n) = (all.iter().position(|&k| k == m).unwrap_or(0), all.len());
             let how = match lay(t, parent) {
                 Lay::Row => "row",
                 Lay::Grid => "grid",
@@ -1501,6 +1816,9 @@ pub fn inspect_with(
             .and_then(|r| bind_text(t, r, "alignment")),
         art_color: pic.and_then(|x| bind_text(t, x, "colorize")),
         shared: shared_in(p, t, e),
+        art_shows: crate::screens::list(p, t)
+            .map(|all| crate::screens::picture_shows(t, &all, e))
+            .unwrap_or_default(),
         notes: notes(p)
             .into_iter()
             .filter(|n| n.address == address)
@@ -1590,6 +1908,7 @@ fn slint_item(t: &Tree, all: &[Found], f: &Found, shown: Option<String>) -> Text
             })
             .collect(),
         unsure: false,
+        core: false,
         words,
     }
 }
@@ -1623,6 +1942,7 @@ fn rust_item(
         place: rust_place(r),
         same: vec![],
         unsure: false,
+        core: false,
     };
     // A constant used in several places: each use can have its own words.
     if let Some(c) = &r.constant {
@@ -1705,6 +2025,21 @@ fn one_of(mut of: Vec<TextItem>) -> Vec<TextItem> {
     first.same = same;
     unsure(&mut first);
     vec![first]
+}
+
+/// Mark words that live in the wallet's core, so that it can be said before
+/// other words are typed.
+fn in_core(t: &Tree, items: &mut [TextItem]) {
+    let core = |id: &str| {
+        id.rsplit_once(':')
+            .is_some_and(|(f, _)| t.base.zone_of(f) == crate::zones::Zone::Core)
+    };
+    for i in items {
+        i.core = match i.unsure {
+            true => !i.same.is_empty() && i.same.iter().all(|s| core(&s.id)),
+            false => core(&i.id),
+        };
+    }
 }
 
 /// Mark that one of the places has to be chosen: its own id changes nothing.
@@ -1883,6 +2218,7 @@ pub fn find_words(t: &Tree, ix: &RustIndex, words: &str) -> Vec<TextItem> {
             out.push(rust_item(t, ix, r, None, &[]));
         }
     }
+    in_core(t, &mut out);
     out
 }
 
@@ -2516,35 +2852,91 @@ pub fn show(p: &Project, address: &str) -> Result<Outcome> {
 // --------------------------------------------------------------------- order
 
 /// The element that moves when `e` is moved (the nearest one with neighbours
-/// in a row, column or grid), its parent and its number.
-fn mover(t: &Tree, e: usize) -> Option<(usize, usize, usize)> {
+/// in a row, column or grid) and its parent.
+fn mover(t: &Tree, e: usize) -> Option<(usize, usize)> {
     let mut at = e;
     loop {
         let parent = t.elems[at].parent?;
         if t.elems[parent].children.len() > 1 && lay(t, parent) != Lay::Free {
-            let i = t.elems[parent].children.iter().position(|&c| c == at)?;
-            return Some((at, parent, i));
+            return Some((at, parent));
         }
         at = parent;
     }
 }
 
+/// The parts in a row, a column or a grid, first to last as they stand. In a
+/// grid that is the row and the column written on each, not where it stands in
+/// the source.
+pub(crate) fn in_order(t: &Tree, parent: usize) -> Vec<usize> {
+    let mut all = t.elems[parent].children.clone();
+    if lay(t, parent) == Lay::Grid {
+        let at = |k: usize, prop: &str| {
+            let v = bind_text(t, k, prop).unwrap_or_default();
+            (v.parse::<u32>().unwrap_or(u32::MAX), v)
+        };
+        all.sort_by_key(|&k| (at(k, "row"), at(k, "col")));
+    }
+    all
+}
+
+/// Whether a neighbour does not show: hidden in Studio, or `gone` in the app.
+fn away(t: &Tree, k: usize, gone: &[String]) -> bool {
+    is_hidden(t, k) || gone.contains(&t.address(k))
+}
+
+/// What a neighbour is called: by the words it shows now (`said`: address and
+/// words), and with none known never by words that show only at times.
+fn neighbour(t: &Tree, e: usize, said: &[(String, String)]) -> String {
+    let a = t.address(e);
+    if let Some((_, w)) = said.iter().find(|s| s.0 == a) {
+        return named(t, e, Some(w));
+    }
+    let always = |x: usize| {
+        std::iter::successors(Some(x), |&x| t.elems[x].parent)
+            .take_while(|&x| x != e)
+            .all(|x| t.elems[x].wrap != Wrap::If)
+    };
+    let all: Vec<usize> = t.subtree(e).into_iter().filter(|&x| always(x)).collect();
+    if all.iter().any(|&x| !own_texts(t, x).is_empty()) {
+        return title(t, e);
+    }
+    all.iter()
+        .find_map(|&x| {
+            title(t, x)
+                .split_once(" showing its ")
+                .map(|s| s.1.to_owned())
+        })
+        .map_or_else(
+            || title(t, e),
+            |w| format!("{} showing its {w}", kind(t, e)),
+        )
+}
+
 /// Move an element one place earlier or later among its neighbours. `gone`
 /// are neighbours that do not show now and are stepped over.
 pub fn reorder(p: &Project, address: &str, later: bool, gone: &[String]) -> Result<Outcome> {
+    reorder_seen(p, address, later, gone, &[])
+}
+
+/// The same, knowing the words the neighbours show now (address and words).
+pub fn reorder_seen(
+    p: &Project,
+    address: &str,
+    later: bool,
+    gone: &[String],
+    said: &[(String, String)],
+) -> Result<Outcome> {
     let t = Tree::load(p)?;
     let e = t.find(address)?;
     let address = t.address(e);
-    let Some((m, parent, i)) = mover(&t, e) else {
+    let Some((m, parent)) = mover(&t, e) else {
         return err("This isn't in a row or a column, so it has no order to change.");
     };
-    let kids = &t.elems[parent].children;
+    let kids = in_order(&t, parent);
+    let i = kids.iter().position(|&k| k == m).unwrap_or(0);
     let step = |j: usize| if later { j + 1 } else { j.wrapping_sub(1) };
     let mut j = step(i);
-    while kids
-        .get(j)
-        .is_some_and(|&k| is_hidden(&t, k) || gone.contains(&t.address(k)))
-    {
+    while kids.get(j).is_some_and(|&k| away(&t, k, gone)) {
         j = step(j);
     }
     let Some(&other) = kids.get(j) else {
@@ -2566,7 +2958,7 @@ pub fn reorder(p: &Project, address: &str, later: bool, gone: &[String]) -> Resu
                 (_, true) => "down",
                 (_, false) => "up",
             },
-            title(&t, other),
+            neighbour(&t, other, said),
         ),
         address.clone(),
     );
@@ -2598,8 +2990,10 @@ pub fn reorder(p: &Project, address: &str, later: bool, gone: &[String]) -> Resu
         vec![(a.outer.clone(), tb), (b.outer.clone(), ta)],
     );
     let pa = t.address(parent);
-    c.shifts.push((pa.clone(), Shift::Swap(i, j)));
-    if let Some(n) = shifted(&address, &pa, Shift::Swap(i, j)) {
+    let at = |x: usize| t.elems[parent].children.iter().position(|&k| k == x);
+    let swap = Shift::Swap(at(m).unwrap_or(i), at(other).unwrap_or(j));
+    c.shifts.push((pa.clone(), swap));
+    if let Some(n) = shifted(&address, &pa, swap) {
         c.address = n;
     }
     commit(p, c)
@@ -2768,6 +3162,7 @@ pub fn set_style_seen(
         address,
     );
     c.on = Some(t.address(x));
+    c.fills = s.size.map(|_| (t.address(x), false));
     c.slint(&t, &file, edits);
     // Any look of a warning: no list of the looks that take it away is whole.
     let elsewhere = !crate::yours::on_yours(&t, x) && others.iter().any(|o| flags::warns(o));
@@ -2835,8 +3230,68 @@ pub struct Spot {
     pub width: Option<f32>,
 }
 
-/// Put a piece of art beside an element.
+/// What an edit that only stays when it pushes nothing out says when it does.
+const TOO_BIG: &str = "it pushes other words out";
+
+/// Put a piece of art beside an element. With no width asked for it is as large
+/// as its place lets it be, and smaller until no words are pushed out or hidden.
 pub fn insert_art(p: &Project, address: &str, what: &str, spot: Spot) -> Result<Outcome> {
+    if spot.width.is_some() || !p.draws() {
+        return insert_art_as(p, address, what, spot, 1.0, false).map(|o| o.0);
+    }
+    for k in [1.0, 0.5, 0.25] {
+        match insert_art_as(p, address, what, spot, k, true) {
+            Err(e) if e.0 == TOO_BIG => {}
+            Ok((mut o, w)) if k < 1.0 => {
+                o.warning = Some(format!(
+                    "It is {w} wide, so that it pushes nothing out. Its width is under Part."
+                ));
+                return Ok(o);
+            }
+            r => return r.map(|o| o.0),
+        }
+    }
+    let (mut o, w) = insert_art_as(p, address, what, spot, 0.25, false)?;
+    o.warning = Some(format!(
+        "There is no room for it here: even {w} wide it pushes other words out."
+    ));
+    Ok(o)
+}
+
+/// The width a part inside `e` has at the most, as far as the source says it:
+/// that of the nearest part around with a width of its own, without the room at
+/// the sides of the rows and columns between.
+fn room(t: &Tree, e: usize) -> Option<f32> {
+    let px = |e: usize, n: &str| {
+        let v = bind_text(t, e, n)?;
+        v.strip_suffix("px")
+            .or_else(|| v.strip_prefix("Theme.sp-"))?
+            .trim()
+            .parse::<f32>()
+            .ok()
+    };
+    let mut sides = 0.0;
+    for e in std::iter::successors(Some(e), |&x| t.elems[x].parent) {
+        for side in ["padding-left", "padding-right"] {
+            sides += px(e, side).or_else(|| px(e, "padding")).unwrap_or(0.0);
+        }
+        if let Some(w) = px(e, "width") {
+            return Some((w - sides).max(4.0));
+        }
+    }
+    None
+}
+
+/// The same at a share of its first width, which it says; `fits`: only when it
+/// pushes nothing out.
+fn insert_art_as(
+    p: &Project,
+    address: &str,
+    what: &str,
+    spot: Spot,
+    share: f32,
+    fits: bool,
+) -> Result<(Outcome, f32)> {
     let t = Tree::load(p)?;
     let dir = art::library_dir(p);
     let (from, piece) = art::find(&dir, what)?;
@@ -2872,9 +3327,10 @@ pub fn insert_art(p: &Project, address: &str, what: &str, spot: Spot) -> Result<
         Some(Lay::Row) => 32.0,
         _ => 72.0,
     };
+    let most = parent.and_then(|q| room(&t, q)).unwrap_or(f32::MAX);
     let w = spot
         .width
-        .unwrap_or_else(|| nw.clamp(least, 240.0))
+        .unwrap_or_else(|| (nw.clamp(least, 240.0).min(most) * share).max(4.0))
         .round()
         .max(1.0);
     let h = (w * nh / nw).round().max(1.0);
@@ -2901,7 +3357,21 @@ pub fn insert_art(p: &Project, address: &str, what: &str, spot: Spot) -> Result<
             image("")
         ),
         _ => {
-            let (x, y) = spot.at.filter(|_| !climbed).unwrap_or((16.0, 16.0));
+            // A little in from the corner, where there is room for that.
+            let tall = parent
+                .and_then(|q| bind_text(&t, q, "height"))
+                .and_then(|v| {
+                    v.strip_suffix("px")
+                        .or_else(|| v.strip_prefix("Theme.sp-"))?
+                        .trim()
+                        .parse::<f32>()
+                        .ok()
+                });
+            let from = |room: Option<f32>, size: f32| {
+                room.map_or(16.0, |r| ((r - size) / 2.0).clamp(0.0, 16.0))
+            };
+            let corner = (from(Some(most), w), from(tall, h));
+            let (x, y) = spot.at.filter(|_| !climbed).unwrap_or(corner);
             format!(
                 "{name} := {}",
                 image(&format!(" x: {}px; y: {}px;", x.round(), y.round()))
@@ -2956,9 +3426,11 @@ pub fn insert_art(p: &Project, address: &str, what: &str, spot: Spot) -> Result<
         c.address.push_str(".0");
     }
     over_a_warning(p, &t, &mut c, parent.unwrap_or(e), None);
+    c.fills = Some((t.address(parent.unwrap_or(e)), false));
     c.slint(&t, &file, edits);
     c.bytes.insert(rel, bytes);
-    commit(p, c)
+    c.fits = fits;
+    Ok((commit(p, c)?, w))
 }
 
 pub(crate) fn child(parent: &str, n: usize) -> String {
@@ -3008,6 +3480,7 @@ pub fn replace_art(p: &Project, address: &str, what: &str) -> Result<Outcome> {
         && let Some(on) = t.elems[r].parent
     {
         over_a_warning(p, &t, &mut c, on, Some(x));
+        c.fills = Some((t.address(on), false));
     }
     c.slint(&t, &file, edits);
     c.bytes.insert(rel, bytes);
@@ -3066,6 +3539,7 @@ pub fn set_background(p: &Project, address: &str, what: &str) -> Result<Outcome>
     let (rel, bytes) = art::copy_plan(p, &from, &piece)?;
     let url = art_url(p, &file, &rel);
     let mut c = Change::new(format!("Set the background to “{}”", piece.name), "");
+    c.fills = Some((t.address(panel), true));
     // One background per panel: a new one takes the old one's place.
     if let Some(&old) = t.elems[panel].children.iter().find(|&&k| {
         t.elems[k]
@@ -3209,6 +3683,7 @@ pub fn edit_art(p: &Project, address: &str, a: &NewArt) -> Result<Outcome> {
         && let Some(on) = t.elems[root.unwrap_or(x)].parent
     {
         over_a_warning(p, &t, &mut c, on, Some(x));
+        c.fills = Some((t.address(on), false));
     }
     c.slint(&t, &file, edits);
     commit(p, c)

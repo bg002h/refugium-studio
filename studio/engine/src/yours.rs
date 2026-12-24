@@ -11,13 +11,14 @@
 
 use std::ops::Range;
 
+use i_slint_compiler::parser::SyntaxKind;
 use serde::Serialize;
 
 use crate::flags::Flag;
 use crate::ops::{self, Change, Lay, Outcome, Shift};
 use crate::project::{Project, Result, StudioError, err};
 use crate::screens::{self, Screen};
-use crate::slint_tree::{Tree, Wrap};
+use crate::slint_tree::{Tree, Wrap, trimmed};
 use crate::zones::Manifest;
 
 /// The folder of Your screens, in the UI folder.
@@ -41,10 +42,10 @@ pub const ROUTES_BACK: &str = "YourRoutes.back()";
 /// What a registry line's condition starts with, before the id.
 const SHOWN: &str = "YourScreens.current == ";
 /// The comment the registry ends at; new lines go above it.
-const REGISTRY_END: &str = "// studio-registry-end";
+pub(crate) const REGISTRY_END: &str = "// studio-registry-end";
 /// What the first line of a screen of yours holds around its title.
-const TITLE_BEFORE: &str = "// Your screen “";
-const TITLE_AFTER: &str = "”, made in Studio";
+pub(crate) const TITLE_BEFORE: &str = "// Your screen “";
+pub(crate) const TITLE_AFTER: &str = "”, made in Studio";
 /// How many screens Back remembers.
 pub const BACK_DEPTH: usize = 8;
 /// The flag of a piece put in by Studio that does nothing.
@@ -226,7 +227,7 @@ fn from_host(host: &str, file: &str) -> String {
 }
 
 /// The registry's import of a screen.
-fn import_line(host: &str, n: &Names) -> String {
+pub(crate) fn import_line(host: &str, n: &Names) -> String {
     format!(
         "import {{ {} }} from \"{}\";",
         n.comp,
@@ -235,7 +236,7 @@ fn import_line(host: &str, n: &Names) -> String {
 }
 
 /// The registry's line for a screen.
-fn registry_line(n: &Names) -> String {
+pub(crate) fn registry_line(n: &Names) -> String {
     format!("if {SHOWN}\"{}\": {} {{ }}", n.route, n.comp)
 }
 
@@ -297,7 +298,11 @@ fn offset(src: &str, lc: proc_macro2::LineColumn) -> usize {
 
 /// New lines just before the line a closing bracket is on, each indented as
 /// the line before them.
-fn put_lines(src: &str, close: usize, lines: &[String]) -> Result<(Range<usize>, String)> {
+pub(crate) fn put_lines(
+    src: &str,
+    close: usize,
+    lines: &[String],
+) -> Result<(Range<usize>, String)> {
     let gone = || {
         StudioError(
             "Studio cannot add a screen to this source: a list ends in a way it does not know."
@@ -1877,8 +1882,82 @@ pub fn delete_part(p: &Project, address: &str) -> Result<Outcome> {
         t.address(parent),
     );
     c.shifts.push((t.address(parent), Shift::Out(i)));
-    c.slint(&t, &file, vec![(r, String::new())]);
+    let mut edits = without(&t, e)?;
+    edits.push((r, String::new()));
+    c.slint(&t, &file, edits);
     ops::commit(p, c)
+}
+
+/// What the rest of the screen reads from the parts named in `e`, as it is
+/// once they are gone: no size, not pressed, no words. So a frame that takes
+/// its height from a part does not keep that part from being deleted.
+fn without(t: &Tree, e: usize) -> Result<Vec<(Range<usize>, String)>> {
+    let named: Vec<(&str, usize)> = t
+        .subtree(e)
+        .into_iter()
+        .filter_map(|x| Some((t.elems[x].name.as_deref()?, x)))
+        .collect();
+    let gone = &t.elems[e].outer;
+    let root = &t.elems[t.comps[t.elems[e].comp].root];
+    let mut out = vec![];
+    for q in root.node.descendants() {
+        let at = trimmed(&q);
+        if q.kind() != SyntaxKind::QualifiedName || gone.contains(&at.start) {
+            continue;
+        }
+        let ids: Vec<String> = q
+            .children_with_tokens()
+            .filter_map(|x| x.into_token())
+            .filter(|x| x.kind() == SyntaxKind::Identifier)
+            .map(|x| x.text().replace('_', "-"))
+            .collect();
+        let Some(&(name, x)) = named
+            .iter()
+            .find(|n| Some(&*n.0.replace('_', "-")) == ids.first().map(|s| &**s))
+        else {
+            continue;
+        };
+        let none = (ids.len() == 2).then(|| nothing(t, x, &ids[1])).flatten();
+        let Some(none) = none else {
+            return err(format!(
+                "Another part of this screen needs {} ({name}). Delete the part around both instead.",
+                ops::title(t, x)
+            ));
+        };
+        out.push((at, none.to_owned()));
+    }
+    Ok(out)
+}
+
+/// The value of a property of a part that is not there.
+fn nothing(t: &Tree, e: usize, prop: &str) -> Option<&'static str> {
+    let mut at = Some(e);
+    while let Some(x) = at {
+        if let Some(ty) = t.elems[x].props.get(prop) {
+            return match ty.as_str() {
+                "length" => Some("0px"),
+                "bool" => Some("false"),
+                "string" => Some("\"\""),
+                "int" | "float" => Some("0"),
+                _ => None,
+            };
+        }
+        at = t.comp_of(x).map(|c| t.comps[c].root).filter(|&r| r != x);
+    }
+    match prop {
+        "x" | "y" | "width" | "height" | "font-size" | "mouse-x" | "mouse-y" | "border-radius"
+        | "border-width" | "spacing" | "padding" => Some("0px"),
+        p if ["min-", "max-", "preferred-"]
+            .iter()
+            .any(|s| p.starts_with(s)) =>
+        {
+            Some("0px")
+        }
+        "has-hover" | "pressed" | "has-focus" | "visible" | "enabled" | "checked" => Some("false"),
+        "text" => Some("\"\""),
+        "opacity" => Some("0"),
+        _ => None,
+    }
 }
 
 // ----------------------------------------------------- templates and copies

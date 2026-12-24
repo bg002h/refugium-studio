@@ -1,0 +1,145 @@
+// The variant screens' sample data (Studio's own screens; the wallet shows no
+// variants in this version). Nothing here is read from a wallet or a node: the
+// figures are made up and the address is the tests' fixture. The sample read is
+// at block 298,000, about 18 December 2026, at 138 blocks a day.
+
+// A deposit: when it came and when its wait ends. `ago` and `ahead` are days
+// before and after the read, for the time line.
+export struct VDeposit {
+    amount: string,
+    ago: int,
+    ahead: int,
+    left: string,
+    end: string,
+    date: string,
+    block: string,
+}
+
+// `tag`: the state word. `look`: 1 empty, 2 open to heir, 3 refresh soon,
+// 4 funded. `ring-n` of `ring-of` months are left. A wallet holds one deposit,
+// given by `ago`, `ahead`, `got` and `got-block`, unless `split` names a list.
+export struct VWallet {
+    name: string,
+    wait: string,
+    left: string,
+    amount: string,
+    tag: string,
+    look: int,
+    ring-n: int,
+    ring-of: int,
+    warned: bool,
+    block: string,
+    date: string,
+    no-wait: bool,
+    empty: bool,
+    split: int,
+    ago: int,
+    ahead: int,
+    got: string,
+    got-block: string,
+}
+
+export global Variants {
+    // The cell and wallet the variant screen shows, and the cell whose list is open.
+    in-out property <int> cell: 2;
+    in-out property <int> wallet: 1;
+    in-out property <int> open: -1;
+
+    out property <string> address: "tb1qmraddressfixture0000000000000000000000";
+
+    property <[VDeposit]> main-deposits: [
+        { amount: "0.25", ago: 351, ahead: 28, left: "4,100 blocks (26 to 32 days) left", end: "15 January 2027", date: "1 January 2026", block: "249,540" },
+        { amount: "0.20", ago: 236, ahead: 145, left: "20,000 blocks (125 to 153 days) left", end: "12 May 2027", date: "26 April 2026", block: "265,440" },
+        { amount: "0.15", ago: 127, ahead: 254, left: "35,000 blocks (219 to 268 days) left", end: "29 August 2027", date: "13 August 2026", block: "280,440" },
+    ];
+    property <[VDeposit]> one-deposits: [
+        { amount: "0.20", ago: 67, ahead: 123, left: "17,000 blocks (106 to 130 days) left", end: "20 April 2027", date: "12 October 2026", block: "288,720" },
+        { amount: "0.10", ago: 31, ahead: 159, left: "22,000 blocks (138 to 168 days) left", end: "26 May 2027", date: "17 November 2026", block: "293,720" },
+    ];
+    property <[VDeposit]> hidden-deposits: [
+        { amount: "0.20", ago: 163, ahead: 217, left: "30,000 blocks (187 to 230 days) left", end: "22 July 2027", date: "8 July 2026", block: "275,440" },
+        { amount: "0.15", ago: 84, ahead: 297, left: "41,000 blocks (256 to 314 days) left", end: "11 October 2027", date: "25 September 2026", block: "286,440" },
+    ];
+
+    property <VWallet> main-origin: { name: "Main wallet", wait: "52,560 blocks (328 to 402 days)", left: "4,100 blocks (26 to 32 days) left", amount: "0.60", tag: "Refresh soon", look: 3, ring-n: 1, ring-of: 12, warned: true, block: "302,100", date: "15 January 2027", split: 1 };
+    property <VWallet> main-one: { name: "Main wallet", wait: "52,560 blocks (328 to 402 days)", left: "30,000 blocks (187 to 230 days) left", amount: "0.20", tag: "Funded", look: 4, ring-n: 7, ring-of: 12, block: "328,000", date: "22 July 2027", ago: 163, ahead: 217, got: "8 July 2026", got-block: "275,440" };
+    // The main wallet of an epoch that also holds a variant this version does not show.
+    property <VWallet> main-hidden: { name: "Main wallet", wait: "52,560 blocks (328 to 402 days)", left: "30,000 blocks (187 to 230 days) left", amount: "0.35", tag: "Funded", look: 4, ring-n: 7, ring-of: 12, block: "328,000", date: "22 July 2027", split: 3 };
+    property <[VWallet]> origin: [
+        root.main-origin,
+        { name: "Variant 1, 26,280-block wait (164 to 201 days)", wait: "26,280 blocks (164 to 201 days)", left: "17,000 blocks (106 to 130 days) left", amount: "0.30", tag: "Funded", look: 4, ring-n: 4, ring-of: 6, block: "315,000", date: "20 April 2027", split: 2 },
+        { name: "Variant 2, 13,140-block wait (82 to 101 days)", wait: "13,140 blocks (82 to 101 days)", left: "9,000 blocks (56 to 69 days) left", amount: "0.10", tag: "Funded", look: 4, ring-n: 2, ring-of: 3, block: "307,000", date: "10 March 2027", ago: 30, ahead: 65, got: "18 November 2026", got-block: "293,860" },
+    ];
+    property <[VWallet]> first: [
+        root.main-origin,
+        { name: "Variant 1, 4,380-block wait (27 to 34 days)", wait: "4,380 blocks (27 to 34 days)", left: "3,000 blocks (19 to 23 days) left", amount: "0.02", tag: "Funded", look: 4, ring-n: 1, ring-of: 1, block: "301,000", date: "9 January 2027", ago: 10, ahead: 22, got: "8 December 2026", got-block: "296,620" },
+        { name: "Variant 2, 8,760-block wait (55 to 67 days)", wait: "8,760 blocks (55 to 67 days)", left: "6,000 blocks (37 to 46 days) left", amount: "0.03", tag: "Funded", look: 4, ring-n: 1, ring-of: 2, block: "304,000", date: "30 January 2027", ago: 20, ahead: 43, got: "28 November 2026", got-block: "295,240" },
+        { name: "Variant 3, 13,140-block wait (82 to 101 days)", wait: "13,140 blocks (82 to 101 days)", left: "9,000 blocks (56 to 69 days) left", amount: "0.04", tag: "Funded", look: 4, ring-n: 2, ring-of: 3, block: "307,000", date: "21 February 2027", ago: 30, ahead: 65, got: "18 November 2026", got-block: "293,860" },
+        { name: "Variant 4, 17,520-block wait (109 to 134 days)", wait: "17,520 blocks (109 to 134 days)", left: "12,000 blocks (75 to 92 days) left", amount: "0.05", tag: "Funded", look: 4, ring-n: 3, ring-of: 4, block: "310,000", date: "15 March 2027", ago: 40, ahead: 87, got: "8 November 2026", got-block: "292,480" },
+        { name: "Variant 5, 21,900-block wait (137 to 168 days)", wait: "21,900 blocks (137 to 168 days)", left: "15,000 blocks (94 to 115 days) left", amount: "0.06", tag: "Funded", look: 4, ring-n: 3, ring-of: 5, block: "313,000", date: "5 April 2027", ago: 50, ahead: 108, got: "29 October 2026", got-block: "291,100" },
+        { name: "Variant 6, 26,280-block wait (164 to 201 days)", wait: "26,280 blocks (164 to 201 days)", left: "18,000 blocks (112 to 138 days) left", amount: "0.07", tag: "Funded", look: 4, ring-n: 4, ring-of: 6, block: "316,000", date: "27 April 2027", ago: 60, ahead: 130, got: "19 October 2026", got-block: "289,720" },
+        { name: "Variant 7, 30,660-block wait (191 to 235 days)", wait: "30,660 blocks (191 to 235 days)", left: "21,000 blocks (131 to 161 days) left", amount: "0.08", tag: "Funded", look: 4, ring-n: 5, ring-of: 7, block: "319,000", date: "19 May 2027", ago: 70, ahead: 152, got: "9 October 2026", got-block: "288,340" },
+        { name: "Variant 8, 35,040-block wait (219 to 268 days)", wait: "35,040 blocks (219 to 268 days)", left: "24,000 blocks (150 to 184 days) left", amount: "0.09", tag: "Funded", look: 4, ring-n: 5, ring-of: 8, block: "322,000", date: "9 June 2027", ago: 80, ahead: 173, got: "29 September 2026", got-block: "286,960" },
+        { name: "Variant 9, 39,420-block wait (246 to 302 days)", wait: "39,420 blocks (246 to 302 days)", left: "27,000 blocks (169 to 207 days) left", amount: "0.11", tag: "Funded", look: 4, ring-n: 6, ring-of: 9, block: "325,000", date: "1 July 2027", ago: 90, ahead: 195, got: "19 September 2026", got-block: "285,580" },
+        { name: "Variant 10, 43,800-block wait (274 to 335 days)", wait: "43,800 blocks (274 to 335 days)", left: "33,000 blocks (206 to 253 days) left", amount: "0.12", tag: "Funded", look: 4, ring-n: 8, ring-of: 10, block: "331,000", date: "14 August 2027", ago: 78, ahead: 239, got: "1 October 2026", got-block: "287,200" },
+        { name: "Variant 11, 48,180-block wait (301 to 369 days)", wait: "48,180 blocks (301 to 369 days)", left: "36,000 blocks (225 to 276 days) left", amount: "0.13", tag: "Funded", look: 4, ring-n: 8, ring-of: 11, block: "334,000", date: "5 September 2027", ago: 88, ahead: 261, got: "21 September 2026", got-block: "286,000" },
+    ];
+    property <[VWallet]> second: [
+        root.main-origin,
+        { name: "Variant 1, 26,280-block wait (164 to 201 days)", wait: "26,280 blocks (164 to 201 days)", left: "17,000 blocks (106 to 130 days) left", amount: "0.30", tag: "Funded", look: 4, ring-n: 4, ring-of: 6, block: "315,000", date: "20 April 2027", split: 2 },
+        { name: "Variant 15, no wait", wait: "no wait", left: "Open now: your heirs can spend these coins", amount: "0.10", tag: "Open to heir", look: 2, no-wait: true, ago: 8, got: "10 December 2026", got-block: "296,900" },
+    ];
+    property <[VWallet]> third: [ root.main-one ];
+    property <[VWallet]> hidden: [ root.main-hidden ];
+    // An empty variant, as the list shows one.
+    out property <VWallet> empty-one: { name: "Variant 4, 17,520-block wait (109 to 134 days)", wait: "17,520 blocks (109 to 134 days)", left: "No coins yet", amount: "0.00", tag: "Empty", look: 1, date: "3 March 2031", empty: true };
+
+    public pure function deposits(w: VWallet) -> [VDeposit] {
+        if (w.empty) {
+            return [];
+        }
+        if (w.split == 1) {
+            return root.main-deposits;
+        }
+        if (w.split == 2) {
+            return root.one-deposits;
+        }
+        if (w.split == 3) {
+            return root.hidden-deposits;
+        }
+        return [ { amount: w.amount, ago: w.ago, ahead: w.ahead, left: w.left, end: w.date, date: w.got, block: w.got-block } ];
+    }
+    // Cell 4 is Epoch I as this version shows it, with its variant hidden.
+    public pure function wallets(cell: int) -> [VWallet] {
+        return cell == 0 ? root.origin : cell == 1 ? root.first : cell == 2 ? root.second : cell == 3 ? root.third : root.hidden;
+    }
+    public pure function chosen(cell: int, wallet: int) -> VWallet {
+        return wallet < 0 ? root.empty-one : root.wallets(cell)[wallet];
+    }
+    public pure function epoch(cell: int) -> string {
+        return cell == 0 ? "Origin" : cell == 1 || cell == 4 ? "Epoch I" : cell == 2 ? "Epoch II" : "Epoch III";
+    }
+    public pure function epoch-mr(cell: int) -> string {
+        return cell == 0 ? "Origin (epoch 0 in mr)" : cell == 1 || cell == 4 ? "Epoch I (epoch 1 in mr)" : cell == 2 ? "Epoch II (epoch 2 in mr)" : "Epoch III (epoch 3 in mr)";
+    }
+    public pure function next(cell: int) -> string {
+        return cell == 0 ? "Epoch I (epoch 1 in mr)" : cell == 1 || cell == 4 ? "Epoch II (epoch 2 in mr)" : cell == 2 ? "Epoch III (epoch 3 in mr)" : "Epoch IV (epoch 4 in mr)";
+    }
+    public pure function total(cell: int) -> string {
+        return cell == 0 ? "1.00 BTC" : cell == 1 ? "1.40 BTC" : cell == 2 ? "1.00 BTC" : "0.20 BTC";
+    }
+    // How many variants hold no coins, the one the list can show among them.
+    public pure function empties(cell: int) -> int {
+        return cell == 0 ? 2 : cell == 1 ? 5 : cell == 2 ? 14 : 3;
+    }
+    // Wallets that hold coins beside the main one: a cell with none is a plain cell.
+    public pure function stacked(cell: int) -> bool {
+        return root.wallets(cell).length > 1;
+    }
+    public pure function tag(cell: int) -> string {
+        return cell == 2 ? "Open to heir" : cell == 3 ? "Funded" : "Refresh soon";
+    }
+    public pure function look(cell: int) -> int {
+        return cell == 2 ? 2 : cell == 3 ? 4 : 3;
+    }
+}

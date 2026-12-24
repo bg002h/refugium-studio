@@ -1,0 +1,5 @@
+# The tests of Studio edit projects that hold no app to draw them: only the rows
+# of engine/tests/drawn.rs look at an edit as it is drawn, and they say so.
+# scripts/studio.sh starts Studio without this.
+[env]
+STUDIO_NOT_DRAWN = "1"

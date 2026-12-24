@@ -53,6 +53,8 @@ Your screens
   promote-screen SCREEN --override WHY
                                    put a screen of yours in the app's own screens
                                    it then counts as a funds screen
+  variant-screens                  put the screens of wallets with variants under Your
+                                   screens, with sample data
   pieces                           the app's pieces that go on a screen of yours
   add ADDRESS PIECE [--before|--inside]
                                    put a piece after a part (or before, or inside)
@@ -112,7 +114,8 @@ const STILL_WORK: [&str; 21] = [
 
 /// The verbs a project from before the split refuses (E-4): those that write
 /// it or its versions (but `save`), `zone`, `build` and the exports.
-const OLD_REFUSES: [&str; 29] = [
+const OLD_REFUSES: [&str; 30] = [
+    "variant-screens",
     "hide",
     "show",
     "text",
@@ -245,8 +248,21 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
             && let Err(e) = rust_check(&p)
         {
             if !o.stays {
-                ops::undo(&p)?;
-                return Err(e);
+                ops::take_back(&p)?;
+                // Without the edit it fails all the same: the edit is not why.
+                let edit = e.1 && rust_check(&p).is_ok();
+                return err(if edit {
+                    format!(
+                        "That text would stop the app from building, so it was taken back. ({})",
+                        e.0
+                    )
+                } else {
+                    format!(
+                        "{}. Studio could not check the edit, so it was taken back. ({})",
+                        check::NOT_THE_EDIT,
+                        e.0
+                    )
+                });
             }
             let more = hand::does_not_compile(&p);
             o.warning = Some(match o.warning.take() {
@@ -259,7 +275,7 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
             if let Some(a) = &o.address {
                 println!("  at {a}");
             }
-            for f in &o.flags {
+            for f in o.told() {
                 println!("  FLAG: {}", f.replace('\n', "\n    "));
             }
             if let Some(w) = &o.warning {
@@ -504,6 +520,7 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
             },
         )?)?,
         "wire" => done(ops::wire(&p, arg(1, "a button")?, arg(2, "a screen")?)?)?,
+        "variant-screens" => done(studio_engine::variants::install(&p)?)?,
         "new-screen" => {
             let start = match a.opt.get("from") {
                 Some(t) => yours::start_named(t)?,
@@ -532,14 +549,19 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
             let seen = seen.and_then(std::result::Result::ok);
             let mut o = studio_engine::copy::copy_screen(&p, from, &name, seen.as_ref())?;
             let not = studio_engine::copy::not_as_shown(&p, o.address.as_deref());
-            if !not.is_empty() {
-                let ask = why.map_or_else(String::new, |why| {
-                    format!("Studio could not ask the app what this screen shows ({why}). ")
-                });
-                let said = format!(
-                    "{ask}Not as the wallet shows it (a work order names these too): {}.",
+            // Said whenever there is a reason: a copy made without the app can
+            // be empty, with no part that differs.
+            let ask = why
+                .map(|why| format!("Studio could not ask the app what this screen shows ({why})."));
+            let differs = (!not.is_empty()).then(|| {
+                format!(
+                    "Not as the wallet shows it (a work order names these too): {}.",
                     not.join("; ")
-                );
+                )
+            });
+            let said = [ask, differs].into_iter().flatten().collect::<Vec<_>>();
+            if !said.is_empty() {
+                let said = said.join(" ");
                 o.warning = Some(match o.warning.take() {
                     Some(w) => format!("{w} {said}"),
                     None => said,
@@ -585,7 +607,11 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
             arg(1, "an address")?,
             a.pos.get(2).map_or("", String::as_str),
         )?)?,
-        "undo" => done(ops::undo(&p)?)?,
+        // A step taken back stays so: to undo again would take the one before.
+        "undo" => {
+            let o = ops::undo(&p)?;
+            done(ops::Outcome { stays: true, ..o })?;
+        }
         "redo" => done(ops::redo(&p)?)?,
         "history" => show(json, &journal::entries(&p), |v| {
             for e in v {
@@ -667,8 +693,9 @@ fn exported(x: &export::Exported) {
     }
 }
 
-/// Does the program still compile with its new text?
-fn rust_check(p: &Project) -> Result<()> {
+/// Does the program still compile with its new text? If not: what cargo said
+/// first, and whether it is about the project's own source.
+fn rust_check(p: &Project) -> std::result::Result<(), (String, bool)> {
     if std::env::var_os("STUDIO_NO_RUST_CHECK").is_some() {
         return Ok(());
     }
@@ -679,14 +706,15 @@ fn rust_check(p: &Project) -> Result<()> {
         .env("CARGO_TARGET_DIR", projects::run_dir(p).join("check"))
         .env_remove("SLINT_LIVE_PREVIEW")
         .output()
-        .map_err(|e| StudioError(format!("cargo could not be started: {e}")))?;
+        .map_err(|e| (format!("cargo could not be started: {e}"), false))?;
     if o.status.success() {
         return Ok(());
     }
     let e = String::from_utf8_lossy(&o.stderr);
-    err(format!(
-        "That text would stop the app from building, so it was taken back. ({})",
-        e.lines().find(|l| l.starts_with("error")).unwrap_or("")
+    let first = e.lines().find(|l| l.starts_with("error"));
+    Err((
+        first.unwrap_or("").to_owned(),
+        check::failed_in_source(p, &e),
     ))
 }
 

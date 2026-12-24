@@ -1,0 +1,263 @@
+// Small parts of the variant screens, drawn as the wallet's own are.
+import { Motion, Theme } from "../theme.slint";
+import { FocusRing, Icon } from "../widgets.slint";
+import { VWallet } from "variants-data.slint";
+import { YourScreens } from "nav.slint";
+
+export component Words inherits Text {
+    font-family: Theme.body;
+    font-size: Theme.body-size;
+    color: Theme.text;
+    wrap: word-wrap;
+}
+
+export component Quiet inherits Words {
+    color: Theme.text-muted;
+    font-size: Theme.body-min;
+}
+
+export global Glyphs {
+    out property <string> again: "M19.5 12a7.5 7.5 0 1 1-2.2-5.3 M19.5 4v4.5H15";
+    out property <string> receive: "M18 6 6 18 M15 18H6V9";
+    out property <string> send: "M6 18 18 6 M9 6h9v9";
+    out property <string> forward: "M5 12h14M13 6l6 6-6 6";
+    out property <string> copy: "M9 9h10v10H9z M5 15V5h10";
+    out property <string> open-lock: "M5 11h14v9.5H5z M8 11V7.6a4 4 0 0 1 7.7-1.5";
+    out property <string> triangle: "M12 4 2.8 19.5h18.4z M12 10v4.5M12 17v.2";
+
+    // The path of an arc that is `part` of the way round a ring of radius 47 in 100.
+    public pure function arc(part: float) -> string {
+        return "M 50 3 A 47 47 0 " + (part > 0.5 ? "1" : "0") + " 1 "
+            + (50 + 47 * Math.sin(part * 360deg)) + " " + (50 - 47 * Math.cos(part * 360deg));
+    }
+}
+
+// The wallet's state tag; Funded is its filled light blue.
+export component Tag inherits Rectangle {
+    in property <string> label;
+    in property <int> look: 1;
+    height: 24px;
+    width: words.preferred-width + Theme.sp-8 * 2;
+    border-radius: Theme.r-pill;
+    border-width: 1px;
+    background: root.look == 2 ? Theme.amber : root.look == 4 ? Theme.ice-light : transparent;
+    border-color: root.look == 2 || root.look == 3 ? Theme.amber : root.look == 4 ? Theme.ice-light : Theme.empty-bar;
+    words := Text {
+        text: root.label;
+        font-family: Theme.body;
+        font-size: Theme.tag-min;
+        font-weight: 600;
+        letter-spacing: 0.72px;
+        color: root.look == 2 ? Theme.on-amber : root.look == 4 ? Theme.on-frost : root.look == 3 ? Theme.amber : Theme.caption;
+    }
+}
+
+// A button that is a row, a card or a link: a press, Space or Enter.
+export component Press inherits Rectangle {
+    in property <string> spoken;
+    in property <int> grab: 0;
+    in property <length> ring-radius: Theme.r-10;
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> focused: focus.has-focus;
+    callback clicked;
+    changed grab => { focus.focus(); }
+    accessible-role: button;
+    accessible-label: root.spoken;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+    focus := FocusScope {
+        // 12 px beyond the control, as the wallet's buttons have it: the page
+        // scrolls the focused item's own geometry into view, so the ring (4 px
+        // outside) comes with it.
+        x: -12px; y: -12px; width: parent.width + 24px; height: parent.height + 24px;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                Motion.pointer-input = false;
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Motion.pointer-input = true;
+            focus.focus();
+            root.clicked();
+        }
+    }
+    @children
+    if focus.has-focus: FocusRing {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        radius: root.ring-radius;
+    }
+}
+
+// An underlined link, as the wallet's breadcrumb has it.
+export component Link inherits Press {
+    in property <string> label;
+    spoken: root.label;
+    ring-radius: Theme.r-4;
+    width: words.preferred-width + 4px;
+    height: max(32px, words.preferred-height);
+    words := Text {
+        x: 2px;
+        text: root.label;
+        font-family: Theme.body;
+        font-size: Theme.body-min;
+        color: Theme.ice;
+        height: parent.height;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    Rectangle {
+        x: 2px;
+        y: (parent.height + words.preferred-height) / 2 - 1px;
+        width: words.preferred-width;
+        height: 1px;
+        background: Theme.ice;
+    }
+}
+
+// The small mark in front of a wallet: a stopwatch with its ring, or an open
+// lock where there is no wait.
+export component WaitIcon inherits Rectangle {
+    in property <VWallet> w;
+    width: 30px;
+    height: 30px;
+    if !root.w.no-wait: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 4px;
+        width: 24px;
+        height: 24px;
+        Rectangle {
+            border-radius: 12px;
+            border-width: 3px;
+            border-color: Theme.empty-bar;
+            background: Theme.panel-deep;
+        }
+        if !root.w.empty: Path {
+            viewbox-width: 100;
+            viewbox-height: 100;
+            commands: Glyphs.arc(min(0.999, root.w.ring-n / max(1, root.w.ring-of)));
+            stroke: root.w.warned ? Theme.amber : Theme.ice;
+            stroke-width: 3px;
+            fill: transparent;
+        }
+    }
+    if !root.w.no-wait: Rectangle {
+        x: (parent.width - 8px) / 2;
+        y: 0px;
+        width: 8px;
+        height: 3px;
+        border-radius: 1px;
+        background: Theme.control-edge;
+    }
+    if root.w.no-wait: Icon {
+        d: Glyphs.open-lock;
+        width: 24px;
+        height: 24px;
+        x: (parent.width - 24px) / 2;
+        y: (parent.height - 24px) / 2;
+        stroke: Theme.amber;
+    }
+}
+
+// The wait as the wallet's own wait card draws it: the ring with its cap, the
+// big number and what it is of.
+export component BigRing inherits VerticalLayout {
+    in property <VWallet> w;
+    spacing: Theme.sp-4;
+    Rectangle {
+        height: 168px;
+        Rectangle {
+            x: (parent.width - 144px) / 2;
+            y: 16px;
+            width: 144px;
+            height: 144px;
+            Rectangle {
+                border-radius: 72px;
+                background: Theme.panel-deep;
+                border-width: 2px;
+                border-color: Theme.line-soft;
+            }
+            Rectangle {
+                x: 14px;
+                y: 14px;
+                width: 116px;
+                height: 116px;
+                Rectangle {
+                    border-radius: 58px;
+                    border-width: 9px;
+                    border-color: Theme.line;
+                }
+                if !root.w.no-wait && !root.w.empty: Path {
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: Glyphs.arc(min(0.999, root.w.ring-n / max(1, root.w.ring-of)));
+                    stroke: root.w.warned ? Theme.amber : Theme.ice;
+                    stroke-width: 9px;
+                    stroke-line-cap: round;
+                    fill: transparent;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: root.w.no-wait ? "Open" : root.w.empty ? "Empty" : root.w.ring-n;
+                    // The mono face's capital O reads as a nought.
+                    font-family: root.w.no-wait ? Theme.body : Theme.mono;
+                    font-size: Theme.fs-h-sub;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                }
+                Quiet {
+                    text: root.w.no-wait ? "no wait" : root.w.empty ? "no coins yet" : "of " + root.w.ring-of;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        Rectangle {
+            x: (parent.width - 22px) / 2;
+            y: 6px;
+            width: 22px;
+            height: 10px;
+            border-radius: 3px;
+            background: Theme.line-soft;
+        }
+    }
+    if !root.w.no-wait && !root.w.empty: Quiet {
+        text: (root.w.ring-of == 1 ? "month" : "months") + " left";
+        horizontal-alignment: center;
+    }
+}
+
+// A variant screen's keys: it has the focus when it shows, and Esc from any of
+// its controls goes back one screen (the host hears no key from in here).
+export component Keys inherits FocusScope {
+    init => { self.focus(); }
+    key-pressed(e) => {
+        if (e.text == Key.Escape) {
+            YourScreens.back();
+            return accept;
+        }
+        reject
+    }
+}
+
+// The stacked layers: the variants mark.
+export component Stack inherits Path {
+    width: 12px;
+    height: 12px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M12 3 L21 8 L12 13 L3 8 Z M3 12 L12 17 L21 12 M3 16 L12 21 L21 16";
+    stroke: Theme.ice-light;
+    stroke-width: 1.5px;
+    fill: transparent;
+}

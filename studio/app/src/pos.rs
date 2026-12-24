@@ -1,11 +1,16 @@
 //! Which source element is where on the screen, and what is under the pointer.
 
+mod read;
+pub use read::Read;
+
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use i_slint_compiler::langtype::Type;
 use i_slint_compiler::object_tree::ElementRc;
 use i_slint_core::item_tree::{ItemRc, ItemTreeVTable};
 use i_slint_core::lengths::{LogicalPoint, LogicalRect};
+use serde_json::{Value, json};
 use slint::ComponentHandle;
 use slint_interpreter::highlight::{ElementPositionFilter, element_positions};
 use studio_engine::slint_tree::Tree;
@@ -25,6 +30,9 @@ pub struct Map {
     pub tree: Tree,
     /// Slint's own name for an element (file, offset) to ours.
     at: HashMap<(PathBuf, usize), usize>,
+    /// The folder of the UI source, and the way to it from a screen of yours.
+    ui: PathBuf,
+    up: String,
 }
 
 /// What an item puts on the screen itself.
@@ -45,9 +53,20 @@ struct Item {
     /// Its element, and the uses of components it is seen through, outer first.
     elem: usize,
     uses: Vec<usize>,
+    /// Which row it is in, for each `for` around it, outer first.
+    rows: Vec<usize>,
+    /// What its bindings hold now, as Slint source.
+    set: Vec<(String, Value)>,
     rect: LogicalRect,
     /// The part of it that is not cut off.
     seen: LogicalRect,
+    /// The part of it a holder can get to see: scrolling brings the rest of a
+    /// page, nothing brings what a box cuts off or what does not show.
+    reach: LogicalRect,
+    /// Where anything in its place can be seen at all.
+    room: LogicalRect,
+    /// The scroll area it is in, by number; none is 0.
+    scroll: usize,
     parent: Option<usize>,
     /// The items from here to `end` are inside it.
     end: usize,
@@ -56,6 +75,8 @@ struct Item {
     color: Option<slint::Color>,
     /// How much of what is behind it can't be seen.
     solid: bool,
+    /// Of words: where they are drawn, and how much of them their own box holds.
+    ink: Option<(LogicalRect, f32)>,
 }
 
 /// The window at one moment: its items in the order they are drawn.
@@ -64,6 +85,30 @@ pub struct Shot {
     items: Vec<Item>,
     of: HashMap<usize, Vec<LogicalRect>>,
     present: HashSet<usize>,
+    /// With what is scrolled out of sight, or has no size.
+    whole: bool,
+    /// The scroll areas. The first stands for none.
+    scrolls: Vec<Scroll>,
+}
+
+/// A part whose inside can be scrolled.
+struct Scroll {
+    /// The one it is in itself.
+    parent: usize,
+    /// What of it shows.
+    view: LogicalRect,
+    /// Where the page inside is now; none when all of it fits.
+    page: Option<LogicalRect>,
+}
+
+/// What of the items inside a part can be seen.
+#[derive(Clone, Copy)]
+struct Window {
+    /// Now.
+    clip: LogicalRect,
+    /// After any scrolling.
+    reach: LogicalRect,
+    scroll: usize,
 }
 
 /// Words on the screen, and the elements that show them.
@@ -93,14 +138,11 @@ impl Shot {
         self.present.contains(&e)
     }
 
-    fn said(&self, t: &Tree, i: usize) -> Option<Said> {
-        let x = &self.items[i];
-        let (Paint::Words(text) | Paint::Field(text)) = &x.paint else {
-            return None;
-        };
-        // The uses of components it is seen through, inner first. A component
-        // the compiler unfolded is named only at the items around its words.
-        let mut at = vec![x.elem];
+    /// The element of an item and the uses of components it is seen through,
+    /// inner first. A component the compiler unfolded is named only at the
+    /// items around it.
+    fn through(&self, t: &Tree, i: usize) -> Vec<usize> {
+        let mut at = vec![self.items[i].elem];
         let around = std::iter::successors(Some(i), |&i| self.items[i].parent)
             .flat_map(|i| self.items[i].uses.iter().rev().chain([&self.items[i].elem]));
         for &u in around {
@@ -108,13 +150,42 @@ impl Shot {
                 at.push(u);
             }
         }
+        at
+    }
+
+    fn said(&self, t: &Tree, i: usize) -> Option<Said> {
+        let x = &self.items[i];
+        let (Paint::Words(text) | Paint::Field(text)) = &x.paint else {
+            return None;
+        };
         Some(Said {
             text: text.clone(),
             rect: x.rect,
-            at,
+            at: self.through(t, i),
             color: x.color,
             field: matches!(x.paint, Paint::Field(_)),
         })
+    }
+
+    /// Every item, for a copy: its element, where it is, and what it holds.
+    pub fn parts(&self, t: &Tree) -> Vec<Value> {
+        (0..self.items.len())
+            .map(|i| {
+                let x = &self.items[i];
+                let through = self.through(t, i);
+                // Only what the source sets: the rest is as it is by itself.
+                let set: serde_json::Map<String, Value> = (x.set.iter())
+                    .filter(|(n, _)| {
+                        let of = |&e: &usize| t.elems[e].binds.iter().any(|b| b.name == *n);
+                        through.iter().any(of)
+                    })
+                    .cloned()
+                    .collect();
+                let at: Vec<String> = through.into_iter().map(|e| t.address(e)).collect();
+                json!({"at": at, "rows": x.rows, "set": set,
+                    "rect": [x.rect.origin.x, x.rect.origin.y, x.rect.size.width, x.rect.size.height]})
+            })
+            .collect()
     }
 
     /// Every part that shows now, and all the words, covered or not: what a
@@ -249,7 +320,12 @@ impl Map {
             .enumerate()
             .map(|(i, e)| ((project.ui(&e.file), e.loc), i))
             .collect();
-        Map { tree, at }
+        Map {
+            up: tree.base.yours_up(),
+            ui: project.ui(""),
+            tree,
+            at,
+        }
     }
 
     /// The element whose own drawn item stands for `e`: through the components
@@ -273,7 +349,9 @@ impl Map {
 
     /// Which element each item of the running window comes from, and through
     /// which uses of which components.
-    fn names(&self, app: &AppWindow) -> (ItemRc, Names) {
+    ///
+    /// `whole`: with what each item's bindings hold.
+    fn names(&self, app: &AppWindow, whole: bool) -> (ItemRc, Names) {
         let mut out = Names::new();
         let root = vtable::VRc::<ItemTreeVTable, _>::from(app.clone_strong());
         // Says which type `_` is; its fields are public, its name is not.
@@ -303,19 +381,22 @@ impl Map {
                 })
             })
             .collect();
-        let mut todo = vec![(root.clone(), Vec::<usize>::new())];
-        while let Some((inst, outer)) = todo.pop() {
+        let mut todo = vec![(root.clone(), Vec::<usize>::new(), Vec::<usize>::new())];
+        while let Some((inst, outer, rows)) = todo.pop() {
             let dynamic = vtable::VRc::into_dyn(inst.clone());
             let top = inst.root_sub_component.sub_component_idx;
             for (flat, entry) in inst.item_table.iter().enumerate() {
                 let Some((path, local)) = entry else { continue };
                 let mut ty = top;
                 let mut uses = outer.clone();
+                let mut sub = inst.root_sub_component.clone();
                 for i in path.iter() {
                     if let Some(Some(u)) = names[usize::from(ty)].1.get(usize::from(*i)) {
                         uses.push(*u);
                     }
                     ty = cu.sub_components[ty].sub_components[*i].ty;
+                    let next = sub.sub_components[*i].clone();
+                    sub = next;
                 }
                 let own = names[usize::from(ty)].0.get(usize::from(*local)).copied();
                 let e = match own.flatten() {
@@ -326,14 +407,39 @@ impl Map {
                         None => continue,
                     },
                 };
-                out.insert((place(&dynamic), flat as u32), (e, uses));
+                let set = if whole {
+                    let item = std::pin::Pin::as_ref(&sub.items[*local]);
+                    let kind = &cu.sub_components[ty].items[*local].ty;
+                    std::iter::successors(Some(kind), |k| k.parent.as_ref())
+                        .flat_map(|k| &k.properties)
+                        .filter_map(|(n, info)| {
+                            let v = item.get_property(n).ok()?;
+                            Some((n.to_string(), self.written(&info.ty, &v)?))
+                        })
+                        .collect()
+                } else {
+                    vec![]
+                };
+                out.insert(
+                    (place(&dynamic), flat as u32),
+                    Place {
+                        elem: e,
+                        uses,
+                        rows: rows.clone(),
+                        set,
+                    },
+                );
             }
             // What `if` and `for` made, with the uses it is inside of.
             let mut subs = vec![(inst.root_sub_component.clone(), outer)];
             while let Some((sub, uses)) = subs.pop() {
                 for r in sub.repeaters.iter() {
-                    for row in r.instances_vec() {
-                        todo.push((row, uses.clone()));
+                    for (n, row) in r.range().zip(r.instances_vec()) {
+                        let mut rows = rows.clone();
+                        if !r.is_conditional() {
+                            rows.push(n);
+                        }
+                        todo.push((row, uses.clone(), rows));
                     }
                 }
                 let ty = usize::from(sub.sub_component_idx);
@@ -349,12 +455,145 @@ impl Map {
         (ItemRc::new_root(root_dyn), out)
     }
 
+    /// A value as Slint source: a text for one value, a list for a model, an
+    /// object for a struct. None for what the source can't say.
+    fn written(&self, ty: &Type, v: &slint_interpreter::Value) -> Option<Value> {
+        use slint_interpreter::Value as V;
+        let hex = |c: slint::Color| {
+            format!(
+                "#{:02x}{:02x}{:02x}{:02x}",
+                c.red(),
+                c.green(),
+                c.blue(),
+                c.alpha()
+            )
+        };
+        let one = |s: String| Some(Value::String(s));
+        match (ty, v) {
+            (_, V::Bool(b)) => one(b.to_string()),
+            (_, V::String(s)) => one(studio_engine::copy::quote(s)),
+            (_, V::Number(n)) => {
+                let unit = match ty {
+                    Type::Int32 | Type::Float32 => "",
+                    Type::LogicalLength => "px",
+                    Type::PhysicalLength => "phx",
+                    Type::Rem => "rem",
+                    Type::Angle => "deg",
+                    Type::Duration => "ms",
+                    Type::Percent => "%",
+                    _ => return None,
+                };
+                let n = (n * 10_000.0).round() / 10_000.0;
+                n.is_finite().then(|| Value::String(format!("{n}{unit}")))
+            }
+            (_, V::Brush(slint::Brush::SolidColor(c))) => one(hex(*c)),
+            (_, V::Brush(b)) => {
+                let list = |stops: Vec<(slint::Color, f32)>| -> String {
+                    stops
+                        .into_iter()
+                        .map(|(c, p)| format!(", {} {}%", hex(c), p * 100.0))
+                        .collect()
+                };
+                match b {
+                    slint::Brush::LinearGradient(g) => {
+                        let stops = g.stops().map(|s| (s.color, s.position)).collect();
+                        one(format!("@linear-gradient({}deg{})", g.angle(), list(stops)))
+                    }
+                    slint::Brush::RadialGradient(g) => {
+                        let stops = g.stops().map(|s| (s.color, s.position)).collect();
+                        one(format!("@radial-gradient(circle{})", list(stops)))
+                    }
+                    _ => None,
+                }
+            }
+            (_, V::Image(i)) => {
+                let path = i.path()?;
+                let rel = path.strip_prefix(&self.ui).ok()?;
+                one(format!("@image-url(\"{}{}\")", self.up, rel.display()))
+            }
+            (_, V::EnumerationValue(e, n)) => one(format!("{e}.{}", n.replace('_', "-"))),
+            (Type::Array(of), V::Model(m)) => {
+                use slint::Model as _;
+                Some(Value::Array(
+                    m.iter()
+                        .map(|v| self.written(of, &v).unwrap_or(Value::Null))
+                        .collect(),
+                ))
+            }
+            (Type::Struct(s), V::Struct(v)) => Some(Value::Object(
+                s.fields
+                    .iter()
+                    .map(|(n, ty)| {
+                        let v = v.get_field(n).and_then(|v| self.written(ty, v));
+                        (n.to_string(), v.unwrap_or(Value::Null))
+                    })
+                    .collect(),
+            )),
+            _ => None,
+        }
+    }
+
+    /// What every global of the source holds now.
+    pub fn state(&self, app: &AppWindow) -> Value {
+        let root = vtable::VRc::<ItemTreeVTable, _>::from(app.clone_strong());
+        // Says which type `_` is.
+        let _ = element_positions(
+            &root,
+            &ElementRc::default(),
+            ElementPositionFilter::ExcludeClipped,
+        );
+        let cu = root.root_sub_component.compilation_unit.clone();
+        let mut out = serde_json::Map::new();
+        for (idx, g) in cu.globals.iter_enumerated() {
+            if g.is_builtin {
+                continue;
+            }
+            let Some(here) = root.globals.get(idx) else {
+                continue;
+            };
+            let props: serde_json::Map<String, Value> = g
+                .properties
+                .iter()
+                .zip(here.properties.iter())
+                .filter_map(|(p, v)| {
+                    let v = std::pin::Pin::as_ref(v).get();
+                    Some((p.name.replace('_', "-"), self.written(&p.ty, &v)?))
+                })
+                .collect();
+            out.insert(g.name.replace('_', "-"), Value::Object(props));
+        }
+        Value::Object(out)
+    }
+
     /// Read the running window once.
     pub fn shot(&self, app: &AppWindow) -> Shot {
-        let (root, names) = self.names(app);
-        let mut shot = Shot::default();
+        self.read(app, false)
+    }
+
+    /// Read the running window with everything on it, also what is scrolled
+    /// out of sight, and what every part holds.
+    pub fn whole(&self, app: &AppWindow) -> Shot {
+        self.read(app, true)
+    }
+
+    fn read(&self, app: &AppWindow, whole: bool) -> Shot {
+        let (root, names) = self.names(app, whole);
+        let mut shot = Shot {
+            whole,
+            ..Shot::default()
+        };
         let all = LogicalRect::new([-1e6, -1e6].into(), [2e6, 2e6].into());
-        self.walk(&root, &names, all, None, &mut shot, 0);
+        shot.scrolls.push(Scroll {
+            parent: 0,
+            view: all,
+            page: None,
+        });
+        let window = Window {
+            clip: all,
+            reach: all,
+            scroll: 0,
+        };
+        self.walk(&root, &names, window, None, &mut shot, 0);
         let mut present = HashSet::new();
         for i in &shot.items {
             for &x in i.uses.iter().chain([&i.elem]) {
@@ -372,14 +611,14 @@ impl Map {
         &self,
         i: &ItemRc,
         names: &Names,
-        clip: LogicalRect,
+        mut window: Window,
         parent: Option<usize>,
         shot: &mut Shot,
         depth: usize,
     ) {
         use i_slint_core::items::{Clip, Flickable, Opacity};
-        if depth > 400 || (i.downcast::<Opacity>()).is_some_and(|o| o.as_pin_ref().opacity() < 0.02)
-        {
+        let clear = (i.downcast::<Opacity>()).is_some_and(|o| o.as_pin_ref().opacity() < 0.02);
+        if depth > 400 || (clear && !shot.whole) {
             return;
         }
         let g = i.geometry();
@@ -388,16 +627,26 @@ impl Map {
             i.map_to_window(g.origin + g.size.to_vector()),
         );
         let rect = LogicalRect::new(a.min(b), (a.max(b) - a.min(b)).to_size());
-        let seen = rect.intersection(&clip).unwrap_or_default();
-        let cuts = i.downcast::<Flickable>().is_some()
-            || i.downcast::<Clip>().is_some_and(|c| c.as_pin_ref().clip());
-        if cuts && seen.is_empty() {
+        if clear {
+            // What cannot be seen through its faintness is nowhere to be seen.
+            window.reach = LogicalRect::default();
+        }
+        let seen = rect.intersection(&window.clip).unwrap_or_default();
+        let flick = i.downcast::<Flickable>();
+        let clip = i.downcast::<Clip>();
+        let cuts = flick.is_some() || clip.as_ref().is_some_and(|c| c.as_pin_ref().clip());
+        if cuts && seen.is_empty() && !shot.whole {
             return;
         }
         let mut me = parent;
         let known = names.get(&(place(i.item_tree()), i.index()));
-        if let Some((e, uses)) = known
-            && !rect.is_empty()
+        if let Some(Place {
+            elem: e,
+            uses,
+            rows,
+            set,
+        }) = known
+            && (shot.whole || !rect.is_empty())
         {
             let (paint, solid) = paint(i);
             me = Some(shot.items.len());
@@ -419,19 +668,55 @@ impl Map {
             shot.items.push(Item {
                 elem: *e,
                 uses: uses.clone(),
+                rows: rows.clone(),
+                set: set.clone(),
                 rect,
                 seen,
+                reach: rect.intersection(&window.reach).unwrap_or_default(),
+                room: window.reach,
+                scroll: window.scroll,
                 parent,
                 end: 0,
                 paint,
                 color: color(i),
                 solid,
+                ink: shot.whole.then(|| read::ink(i, rect)).flatten(),
             });
         }
-        let clip = if cuts { seen } else { clip };
+        if cuts {
+            let hides = clip.is_some_and(|c| c.as_pin_ref().is_visibility_clip());
+            let mut reach = rect.intersection(&window.reach).unwrap_or_default();
+            if hides {
+                reach = LogicalRect::default();
+            } else if let Some(f) = flick {
+                let view = reach;
+                if !reach.is_empty() {
+                    // All of the page inside: it can be scrolled to.
+                    let f = f.as_pin_ref();
+                    let at = rect.origin
+                        + LogicalPoint::new(f.content_x().get(), f.content_y().get()).to_vector();
+                    let (w, h) = (f.content_width().get(), f.content_height().get());
+                    // A side it does not scroll along stays as it is cut.
+                    if w > rect.size.width + 1.0 {
+                        (reach.origin.x, reach.size.width) = (at.x, w);
+                    }
+                    if h > rect.size.height + 1.0 {
+                        (reach.origin.y, reach.size.height) = (at.y, h);
+                    }
+                }
+                shot.scrolls.push(Scroll {
+                    parent: window.scroll,
+                    view,
+                    page: (reach != view).then_some(reach),
+                });
+                window.scroll = shot.scrolls.len() - 1;
+            }
+            window.reach = reach;
+            window.clip = seen;
+        }
         let mut c = i.first_child();
         while let Some(x) = c {
-            self.walk(&x, names, clip, me, shot, depth + 1);
+            self.walk(&x, names, window, me, shot, depth + 1);
             c = x.next_sibling();
         }
         if let Some(m) = me.filter(|_| me != parent) {
@@ -553,8 +838,16 @@ impl Map {
     }
 }
 
-/// The element of each item, by its item tree and number.
-type Names = HashMap<(usize, u32), (usize, Vec<usize>)>;
+/// What an item of the running window is.
+struct Place {
+    elem: usize,
+    uses: Vec<usize>,
+    rows: Vec<usize>,
+    set: Vec<(String, Value)>,
+}
+
+/// What each item is, by its item tree and number.
+type Names = HashMap<(usize, u32), Place>;
 
 fn place(t: &vtable::VRc<ItemTreeVTable>) -> usize {
     vtable::VRc::borrow_pin(t).as_ptr() as usize

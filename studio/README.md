@@ -41,7 +41,9 @@ Closing the Studio window ends it, and your edits are still there next time.
    screen of yours only gets a flag.
 5. **Use art.** Under *Art*, drag a picture onto the app, or choose one and
    press a button to put it in, swap it for the selected picture, or lay it behind
-   a panel or the screen. Dropped on empty ground, it goes beside the nearest part.
+   a panel or the screen. Dropped on empty ground, it goes beside the nearest part. Before
+   you press, the tab says in how many places and on how many screens it will show. It
+   comes in no wider than its place, and smaller when it would push other words out.
    Click it afterwards to resize, line up, recolour or remove it.
    Put your own SVG, PNG or JPG files in `studio/library/mine/`; choose the
    group again to see new ones. Tick *Old designs* to open a
@@ -73,13 +75,15 @@ Closing the Studio window ends it, and your edits are still there next time.
    wiring and hide parts, but not add, move or delete them: the *Part* tab says *Make a
    copy to change its parts* and has the button, and so does *This screen*. The copy goes
    into Your screens as "<name> copy" (or the name you give) and opens. It is the screen as
-   the app showed it at that moment: what was hidden stays out, and the words the wallet
-   put in are the words it showed. A copy made from the terminal (`copy-screen`) asks the
-   app the window built for the project, on a display (`DISPLAY`). When it cannot ask, it
+   the app showed it at that moment, in the design and at the size it had then: what was
+   hidden stays out, the words the wallet put in are the words it showed, and a list has
+   the rows it showed, each a part of its own. A copy made from the terminal
+   (`copy-screen`) asks the
+   app the window built for the project, on a hidden display. When it cannot ask, it
    says why, shows every part and "Sample words" wherever the wallet's code puts the words
    in, leaves out the dialogs that sit on top of the screen, and names what is not as the
-   wallet shows it. A part the program repeats or fills, such as a list of cards, cannot
-   always be copied as it shows: *This screen* says which, and the work order names them
+   wallet shows it: a part the program repeats or fills cannot be copied then.
+   *This screen* says which, and the work order names them
    under "Not copied as the wallet shows it". A line leaves both lists when you take its part
    away, or write all of its sample words anew; it can stay while a neighbour of the same
    type still holds the words. A copy is
@@ -129,8 +133,11 @@ Closing the Studio window ends it, and your edits are still there next time.
      the original <screen> look like this, keep its code", with the source screen, every
      visible difference (words, hidden, look, art, moved, added, deleted) and pictures
      before and after ("before" is the screen as the wallet has it, so the first one of a
-     project takes some minutes). A button or field you added is listed under *To-do*, as new code,
-     never as a change to the original's code. A work order never asks to change what a
+     project takes some minutes). A part you took away that follows the wallet, such as the
+     balance bar of a card, is named by what it shows. A button or field you added is listed
+     under *To-do*, as new code, never as a change to the original's code; so is a picture of
+     such a part (a bar, a dial, a tag, a date), or one put in its place, with what it has to
+     follow. A work order never asks to change what a
      screen does; on a funds screen (Send, signing, keys, seeds, and what moves money) it
      says "funds screen: review by the wallet team, Studio changes look only", and so does
      each to-do item on such a screen. When Studio has taken up a newer wallet source
@@ -169,7 +176,16 @@ you when you try.
   what the app does: the words on a funds screen (Send, signing, keys, seeds, and what
   moves money), hiding a warning or changing its words or look on an original screen, a
   picture laid over a warning, a button that does real work, the list of screens, the
-  wallet program's own code. So a reason is asked before you edit the words of a funds
+  wallet program's own code. And **any change after which a warning, a wallet's state (such
+  as *Open to heir*), when coins open (a date, the blocks left until then, or the wait after
+  each deposit) or an amount can no longer be read**: covered, pushed out of its card,
+  cut, or lost against what lies behind it. Studio also asks before hiding or restyling such a
+  text that the sample data does not show. Studio draws every screen the change shows on,
+  in each design of the Dashboard, before and after, and compares. This holds for art, new
+  pieces, words, sizes, moves, Undo, Redo and loading a version, on the original screens
+  and on copies of them. You see the change at once; the question follows some seconds
+  later, and *Cancel* takes the change back. When Studio cannot see a screen, it asks.
+  So a reason is asked before you edit the words of a funds
   screen: the window asks *Are you sure?*. Say why in the *Why?* box; *Make it anyway*
   is grey until you do, and *Cancel* leaves everything as it was. The reason is kept
   and shown to whoever looks at your design.
@@ -262,15 +278,26 @@ button are at the foot of the screen list, at y=918, and *Start from* under them
 y=956 (its list opens upwards: Blank 796, Step 836, Dialog 876, Form 916, Notice 956). The app is 1240x640
 with its corner at 1068,0. Pictures are at full size: coordinates in them are the ones to click.
 
+**The variant screens.** `scripts/studio.sh cli --project NAME variant-screens` puts nine
+screens of wallets with variants under *Your screens*: the grid with a stacked cell, the list
+of a cell's wallets, a wallet's screen (main, variant, no wait, empty), the two-tick consent
+and the notice of a version that shows no variants. Their data is made up, their buttons for
+moving coins do nothing, and the wallet's own source holds none of them (the sources are in
+`studio/variants/`). Hiding or repainting a warning, a wait or an amount on them asks, as on a
+copy.
+
 The same edits work from a terminal, also while the window is open:
 `scripts/studio.sh cli --help` (Your screens: `new-screen NAME [--from step|dialog|form|notice]`,
 `copy-screen SCREEN [NAME]`, `rename-screen`, `delete-screen`, `pieces`, `add`, `delete`; handing
-over: `todo [NAME]`, `work-order SCREEN [NAME]`, `tested`). The exports' pictures need a display
-(`DISPLAY`) and the app the window built for the project; without them the text is written and
-says why each picture is missing. An edit that changes program text, as making,
+over: `todo [NAME]`, `work-order SCREEN [NAME]`, `tested`). The exports' pictures need the
+app the window built for the project; without it the text is written and
+says why each picture is missing. A command that shows the app (`copy-screen`, `todo`, `work-order`)
+shows it on a hidden display, never on your desktop (it takes `Xvfb` from the `xvfb` shell of
+`flake.nix`; with none there are no pictures). An edit that changes program text, as making,
 renaming and deleting a screen do, is checked with a compile first and taken back if it fails. `scripts/studio-walk.py` opens every screen on a
 display you give it and writes down every text and what a first click on it picks
 (`scripts/studio-walk.py --help`); `cli warnings WALK.json` then lists every
 warning Studio finds in those, and `cli places WALK.json` where each text is in
-the source. `scripts/studio-check.sh BINARY` proves that a
+the source. `scripts/studio-copy-look.sh PROJECT OUT_DIR` copies every screen and holds a picture of
+each copy against its screen. `scripts/studio-check.sh BINARY` proves that a
 wallet binary has nothing of Studio in it.

@@ -355,6 +355,7 @@ fn with_base(p: &Project, name: &str, base: &str, c: &str) -> Result<String> {
 /// Go back to a saved version, with the newest wallet source in it. It is a
 /// change like any other: undo returns. No Core file is written or removed.
 pub fn load(p: &Project, name: &str) -> Result<Outcome> {
+    p.clear_refusal();
     p.writable()?;
     let c = commit_of(p, name)?;
     let name = check_name(name)?;
@@ -480,8 +481,43 @@ pub fn load(p: &Project, name: &str) -> Result<Outcome> {
         }
     }
     let modes = journal::modes(p, &files);
+    let before = if p.draws() {
+        crate::drawn::before(p, &files, None)?
+    } else {
+        None
+    };
+    // The reasons that stand before the load: one the version brings along says
+    // nothing of this project as it is.
+    let given = crate::overrides::records(p);
     for (f, (_, after)) in &files {
         journal::put(p, f, after.as_deref())?;
+    }
+    // What the version takes out of sight, with no reason here that says why.
+    let mut said = vec![];
+    if let Some(before) = &before {
+        let label = format!("Loaded version “{name}”");
+        let will = format!("This loads version “{name}”.");
+        match ops::harmful(p, before, &files, (&label, &will), &given) {
+            Ok(made) if made.is_empty() => {}
+            Ok(made) => {
+                let mut records = crate::overrides::records(p);
+                records.extend(made.iter().cloned());
+                let at = crate::overrides::path();
+                let after = ops::list_bytes(&records)?;
+                let was = match files.remove(&at) {
+                    Some((was, _)) => was,
+                    None => std::fs::read(p.path(&at)).ok(),
+                };
+                journal::put(p, &at, after.as_deref())?;
+                crate::overrides::keep_ids(p, &made)?;
+                said = crate::overrides::said_of(&made);
+                files.insert(at, (was, after));
+            }
+            Err(e) => {
+                journal::put_back(p, &files, &modes)?;
+                return Err(e);
+            }
+        }
     }
     crate::made::apply(p, &delta, false)?;
     let mut took = vec![];
@@ -514,7 +550,7 @@ pub fn load(p: &Project, name: &str) -> Result<Outcome> {
     }
     journal::record(p, &label, &files, &delta, modes)?;
     Ok(Outcome {
-        overrides: vec![],
+        overrides: said,
         message: format!("{label}.{}{note}", ops::took_away(&took)),
         rebuild: files.keys().any(|f| f.ends_with(".rs")),
         ..Outcome::default()

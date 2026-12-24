@@ -63,9 +63,10 @@ impl Cache {
         a: &str,
         shown: &[Shown],
         others: &[String],
+        gone: &[String],
     ) -> Result<Info> {
         let (t, i) = self.fresh(p)?;
-        ops::inspect_with(p, t, i, a, shown, others)
+        ops::inspect_now(p, t, i, a, shown, others, gone)
     }
 }
 

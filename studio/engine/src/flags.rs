@@ -242,8 +242,11 @@ enum Leaf {
     Warns(Warning),
 }
 
-/// What one text shows.
-fn leaf(t: &Tree, e: usize, env: &[usize], shown: &[Shown]) -> Leaf {
+/// What one text shows. `drawn` asks about the text as it is drawn now: a text
+/// that takes the warning colour at times is then no warning while it has
+/// another. An edit never asks so: it takes the text away at all times, and the
+/// command line knows of no colour, so both would answer differently.
+fn leaf(t: &Tree, e: usize, env: &[usize], shown: &[Shown], drawn: bool) -> Leaf {
     let field = t.base(e) == "TextInput"
         && value(t, e, "read-only", env).is_none_or(|v| v.src.trim() != "true");
     if field {
@@ -302,12 +305,14 @@ fn leaf(t: &Tree, e: usize, env: &[usize], shown: &[Shown]) -> Leaf {
         return found(format!("it says “{s}”"));
     }
     // Only words alone stand in the warning colour; one word is a tag.
-    let tag = all.len() == 1 && said.first().is_some_and(|s| !s.contains(' ')) && now.is_none();
+    let tag = all.len() == 1
+        && said.first().is_some_and(|s| !s.contains(' '))
+        && now.as_ref().is_none_or(|s| !s.contains(' '));
     if let Some(c) = value(t, e, "color", env) {
         let c = steps(t, c);
         let amber = |s: &str| s.contains("Theme.amber");
         if let Some(c) = c.iter().find(|c| amber(&c.src))
-            && live.and_then(|s| s.amber) != Some(false)
+            && !(drawn && live.and_then(|s| s.amber) == Some(false))
             && !tag
         {
             return found(
@@ -350,7 +355,7 @@ fn walk(t: &Tree, e: usize, env: &[usize], shown: &[Shown], out: &mut Inside) {
         return;
     }
     if is_text(t, e) {
-        match leaf(t, e, env, shown) {
+        match leaf(t, e, env, shown, false) {
             Leaf::Empty => {}
             Leaf::Plain => out.plain += 1,
             Leaf::Field => out.controls += 1,
@@ -384,6 +389,79 @@ fn walk(t: &Tree, e: usize, env: &[usize], shown: &[Shown], out: &mut Inside) {
     }
 }
 
+/// Every text in `e`: its element with the uses of components it is seen
+/// through, and what the source gives it to say.
+pub(crate) fn words_in(t: &Tree, e: usize) -> Vec<(Vec<usize>, String)> {
+    let mut out = vec![];
+    words_through(t, e, &[], &mut out);
+    out.into_iter().map(|w| (w.at, w.src)).collect()
+}
+
+/// What the source gives a text to say, in one place its part is used.
+pub(crate) struct Words {
+    /// The text with the uses of components it is seen through, the outermost first.
+    pub at: Vec<usize>,
+    pub src: String,
+    /// The component whose source gives them.
+    pub by: usize,
+}
+
+fn words_through(t: &Tree, e: usize, env: &[usize], out: &mut Vec<Words>) {
+    if env.len() > 12 {
+        return;
+    }
+    if is_text(t, e) {
+        if let Some(v) = value(t, e, "text", env)
+            && let Some(last) = steps(t, v).pop()
+        {
+            out.push(Words {
+                at: [env, &[e]].concat(),
+                src: last.src,
+                by: t.elems[last.e].comp,
+            });
+        }
+    } else if let Some(c) = t.comp_of(e) {
+        let mut inner = env.to_vec();
+        inner.push(e);
+        words_through(t, t.comps[c].root, &inner, out);
+    }
+    for &k in &t.elems[e].children {
+        words_through(t, k, env, out);
+    }
+}
+
+/// Every text in `e` with the words each use of its part on the wallet's own
+/// screens gives it, from the screen down. The words of buttons are left out.
+pub(crate) fn words_where_used(t: &Tree, e: usize) -> Vec<Words> {
+    let mut out = vec![];
+    let mut chains: Vec<Vec<usize>> = vec![vec![]];
+    while let Some(env) = chains.pop() {
+        let uses = t.uses(t.elems[env.first().copied().unwrap_or(e)].comp);
+        if uses.is_empty() {
+            // A use that is a text itself is read whole, as its own words.
+            let i = (0..env.len()).find(|&i| is_text(t, env[i]));
+            let (at, around) = i.map_or((e, &env[..]), |i| (env[i], &env[..i]));
+            words_through(t, at, around, &mut out);
+        }
+        for u in uses {
+            let other = crate::yours::on_yours(t, u) || button(t, u) || in_button(t, u);
+            if env.len() < 12 && !env.contains(&u) && !other {
+                chains.push([&[u], &env[..]].concat());
+            }
+        }
+    }
+    out
+}
+
+/// Every warning in `e`, each use of a shared part by itself.
+pub(crate) fn every_warning(t: &Tree, e: usize) -> Vec<Warning> {
+    let mut i = Inside::default();
+    if !is_text(t, e) {
+        walk(t, e, &[], &[], &mut i);
+    }
+    i.warns
+}
+
 /// Why an element is itself a warning, a refusal or an error text. The rule,
 /// read from the source and never from a list of parts:
 ///
@@ -397,7 +475,7 @@ fn walk(t: &Tree, e: usize, env: &[usize], shown: &[Shown], out: &mut Inside) {
 /// 3. A button, a field, a page, a scroll area and a dialog never are.
 pub fn warning(t: &Tree, e: usize, shown: &[Shown]) -> Option<String> {
     if is_text(t, e) {
-        return match leaf(t, e, &[], shown) {
+        return match leaf(t, e, &[], shown, false) {
             Leaf::Warns(w) if !in_button(t, e) => Some(w.why),
             _ => None,
         };
@@ -425,7 +503,7 @@ pub fn seen(t: &Tree, s: &Shown) -> Option<String> {
     if in_button(t, e) || env.iter().any(|&u| button(t, u) || in_button(t, u)) {
         return None;
     }
-    match leaf(t, e, &env, std::slice::from_ref(s)) {
+    match leaf(t, e, &env, std::slice::from_ref(s), true) {
         Leaf::Warns(w) => Some(w.why),
         _ => None,
     }
@@ -440,6 +518,12 @@ fn button(t: &Tree, e: usize) -> bool {
     }
 }
 
+/// Whether an element is a part of a button that is used in more than one place.
+pub(crate) fn in_shared_button(t: &Tree, e: usize) -> bool {
+    let uses = t.uses(t.elems[e].comp);
+    uses.len() > 1 && uses.iter().any(|&u| button(t, u))
+}
+
 /// Words on a button are what it does, not a warning.
 fn in_button(t: &Tree, e: usize) -> bool {
     let c = t.elems[e].comp;
@@ -447,6 +531,16 @@ fn in_button(t: &Tree, e: usize) -> bool {
         return true;
     }
     std::iter::successors(t.elems[e].parent, |&p| t.elems[p].parent).any(|p| button(t, p))
+}
+
+/// Whether a text, seen through these uses, is what a button says.
+pub(crate) fn on_button(t: &Tree, at: &[usize]) -> bool {
+    if at.iter().any(|&x| button(t, x) || in_button(t, x)) {
+        return true;
+    }
+    // Read from inside a part, it is one where every use of the part is one.
+    let uses = at.first().map(|&x| t.uses(t.elems[x].comp));
+    uses.is_some_and(|u| !u.is_empty() && u.iter().all(|&u| button(t, u) || in_button(t, u)))
 }
 
 /// The warnings an element holds that is none itself.
@@ -483,12 +577,15 @@ pub fn warnings_in(t: &Tree, e: usize, shown: &[Shown]) -> Vec<Warning> {
 /// in any of the places its part is used: what a change of its look touches.
 /// Read as [`hiding`] reads it, with the words each use gives.
 pub fn warns_where_used(t: &Tree, e: usize, shown: &[Shown]) -> bool {
-    if crate::yours::on_yours(t, e) {
-        return false;
-    }
-    if warning(t, e, shown).is_some() || !held(t, e, shown, &[]).is_empty() {
-        return true;
-    }
+    !crate::yours::on_yours(t, e)
+        && (warning(t, e, shown).is_some()
+            || !held(t, e, shown, &[]).is_empty()
+            || warning_of_a_use(t, e).is_some())
+}
+
+/// The words of a warning an element says or holds in one of the places its
+/// part is used.
+fn warning_of_a_use(t: &Tree, e: usize) -> Option<String> {
     // The uses an element stands in, the outermost first.
     let mut chains: Vec<Vec<usize>> = vec![vec![]];
     while let Some(env) = chains.pop() {
@@ -506,13 +603,23 @@ pub fn warns_where_used(t: &Tree, e: usize, shown: &[Shown]) -> bool {
             let (at, around) = i.map_or((e, &env[..]), |i| (env[i], &env[..i]));
             let mut inside = Inside::default();
             walk(t, at, around, &[], &mut inside);
-            if !inside.warns.is_empty() {
-                return true;
+            if let Some(w) = inside.warns.first() {
+                return Some(plain(&w.words));
             }
             chains.push(env);
         }
     }
-    false
+    None
+}
+
+/// The warnings that go when an element is hidden: those it holds, else one it
+/// shows where its part is used on another of the wallet's screens.
+pub fn hidden_with(t: &Tree, e: usize, shown: &[Shown], others: &[String]) -> Vec<String> {
+    let mut w = held(t, e, shown, others);
+    if w.is_empty() && !crate::yours::on_yours(t, e) {
+        w.extend(warning_of_a_use(t, e));
+    }
+    w
 }
 
 /// Words as a holder reads them: a placeholder the program fills in, such as
@@ -561,7 +668,7 @@ pub fn hiding(
             format!("A warning or refusal is hidden: {title} ({why}).")
         });
     }
-    let w = held(t, e, shown, others);
+    let w = hidden_with(t, e, shown, others);
     let more = match w.len() {
         0 => return None,
         1 => String::new(),
