@@ -1,5 +1,12 @@
 # Refugium Studio (trial)
 
+> **Not version 1 yet.** This software has not reached v1 and has not been
+> formally released. Every version published so far is an early build, including
+> those that GitHub or this page calls a release. Backward compatibility is not
+> guaranteed: a later build may change commands, file formats and card formats,
+> and may not read what an earlier one made. Nor is it guaranteed that the
+> software and its downloads stay available.
+
 Studio shows the real Refugium Wallet window with made-up sample data, and a
 second window beside it in which you change what you see. Every change is made
 in real source, in a project of its own. Your installed wallet, its settings,
