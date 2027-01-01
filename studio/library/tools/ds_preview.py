@@ -3,7 +3,10 @@
 work/vendor), bundle.js and the fonts ahead of the preview body. Returns the new path."""
 import json, re
 from pathlib import Path
-VENDOR = Path("/scratch/cache/studio-lib-tools/work/vendor")
+import os as _env
+LIB_CACHE = Path(_env.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "refugium-studio/library"
+LIB_CACHE.mkdir(parents=True, exist_ok=True)
+VENDOR = Path(str(LIB_CACHE / "work/vendor"))
 def tokens_css(comps):
     d = json.loads((comps.parent / "tokens.json").read_text())
     vals = {t["name"]: t["value"] for t in d["color"]["tokens"]}

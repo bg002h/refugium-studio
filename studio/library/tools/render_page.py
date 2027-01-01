@@ -2,7 +2,10 @@
 """render_page(path, width, out): screenshot a whole HTML page (height measured from the page) with headless chromium."""
 import re, subprocess, sys, hashlib
 from pathlib import Path
-PROF = "/scratch/cache/studio-lib-tools/work/prof-page-"
+import os as _env
+LIB_CACHE = Path(_env.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "refugium-studio/library"
+LIB_CACHE.mkdir(parents=True, exist_ok=True)
+PROF = str(LIB_CACHE / "work/prof-page-")
 MEASURE = """<script>window.addEventListener('load',function(){setTimeout(function(){var h=Math.max(document.documentElement.scrollHeight,document.body.scrollHeight);var w=Math.max(document.documentElement.scrollWidth,document.body.scrollWidth);document.title='@@'+w+'x'+h+'@@';},600)})</script>"""
 def chromium(args, prof):
     return subprocess.run(["env", "-u", "DISPLAY", "-u", "WAYLAND_DISPLAY", "/usr/bin/chromium", "--headless=new", "--disable-gpu", "--no-sandbox",

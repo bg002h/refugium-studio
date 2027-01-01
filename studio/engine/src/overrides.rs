@@ -11,10 +11,11 @@ use sha2::{Digest, Sha256};
 
 use crate::journal;
 use crate::project::{Project, Result, STUDIO_DIR, StudioError, file_at, git_in};
+use crate::reasons::{self, Entry, What};
 use crate::zones::{Files, Finding, Manifest, Zone};
 
 /// The kinds with the words for them, in the order they are told in.
-const PHRASES: [(&str, &str); 10] = [
+const PHRASES: [(&str, &str); 11] = [
     ("route", "the list of the app's screens"),
     ("router", "which screen the app shows when"),
     (
@@ -29,6 +30,10 @@ const PHRASES: [(&str, &str); 10] = [
     ("funds-words", "words on a funds screen"),
     ("warning-hidden", "a warning the wallet shows"),
     ("warning-words", "the words of a warning the wallet shows"),
+    (
+        crate::look::KIND,
+        "how a warning the wallet shows looks, or whether it is in sight",
+    ),
     (
         crate::drawn::KIND,
         "whether a warning, a state, an amount or an opening time can be read",
@@ -54,6 +59,8 @@ pub struct Override {
 /// What a refused edit wants a reason for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
+    /// What the proposed promotion was computed from, including its result.
+    pub promotion: Option<String>,
     pub label: String,
     /// The sentence for what the edit will do, where the label cuts it.
     pub will: Option<String>,
@@ -73,7 +80,7 @@ pub struct Dialog {
 
 /// What a change of these kinds changes: the first sentence's words, and a
 /// line for each further kind.
-fn changes<'a>(kinds: impl Iterator<Item = &'a str>) -> (&'static str, String) {
+pub fn changes<'a>(kinds: impl Iterator<Item = &'a str>) -> (&'static str, String) {
     let at: BTreeSet<usize> = kinds.map(order).collect();
     let mut phrases = at.into_iter().map(|k| PHRASES.get(k).map_or("", |k| k.1));
     let first = phrases.next().unwrap_or("");
@@ -113,7 +120,7 @@ fn has<'a>(kinds: impl Iterator<Item = &'a str>) -> (String, String) {
 fn kept_question<'a>(path: &str, kinds: impl Iterator<Item = &'a str>) -> String {
     let (first, also) = has(kinds);
     format!(
-        "{path} has {first}. If you go on, Studio keeps it and flags it for review: under Review, in the build report and in every work order.{also}"
+        "{path} has {first}. If you go on, Studio keeps it and records your reason. See Reasons in Review, the build report and every work order.{also}"
     )
 }
 
@@ -165,7 +172,7 @@ pub fn warned_dialog_saying(findings: &[Finding], label: &str, will: Option<&str
                 None => format!("{} changes {first}.", named(label)),
             };
             format!(
-                "{said} If you go on, Studio makes it and flags it for review: under Review, in the build report and in every work order.{also}"
+                "{said} If you go on, Studio makes it and records your reason. See Reasons in Review, the build report and every work order.{also}"
             )
         }
     };
@@ -230,6 +237,7 @@ fn whole(p: &Project, found: &[Found]) -> Vec<Finding> {
 /// Not made for want of a reason; the window is told what to ask.
 fn unmade(p: &Project, label: &str, found: &[Found], message: String) -> StudioError {
     p.ask(Asked {
+        promotion: p.promotion.clone(),
         label: label.to_owned(),
         will: p.will(),
         findings: whole(p, found),
@@ -280,7 +288,7 @@ pub enum Via {
 }
 
 impl Via {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Via::Window => "window",
             Via::Cli => "cli",
@@ -310,6 +318,16 @@ pub struct Record {
     /// version, that brings exactly this has its reason already.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left: Vec<String>,
+    /// A `warning-look` for a warning pushed out of sight (7.2): no record
+    /// without the mark stands for that, and it is confirmed by itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
+    /// The id of the first record of the action; `""` in a record from before.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub act: String,
+    /// Only added to; the first entry is the origin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub log: Vec<Entry>,
 }
 
 /// Which reason given before may stand for a harm.
@@ -320,6 +338,39 @@ pub(crate) enum Given<'a> {
     Change(&'a [String]),
 }
 
+/// Whether a record can stand for a later change of one of the parts `at`: it
+/// is of that kind, has a reason that says something, and names the part.
+pub(crate) fn of_part(r: &Record, kind: &str, at: &[&str]) -> bool {
+    r.kind == kind
+        && !said(&r.reason).is_empty()
+        && !r.address.is_empty()
+        && at.contains(&r.address.as_str())
+}
+
+/// What marks a line of `lost` of rule 3, a warning out of sight.
+pub(crate) const UNSEEN: &str = "unseen: ";
+/// What marks a line of `lost` that holds the words of a warning as the window
+/// read them: it names no screen.
+pub(crate) const SEEN: &str = "seen: ";
+
+/// The screen a line of `lost` is about, where it names one.
+pub(crate) fn screen_of(lost: &str) -> Option<&str> {
+    if lost.starts_with(SEEN) {
+        return None;
+    }
+    let line = lost.strip_prefix(UNSEEN).unwrap_or(lost);
+    Some(line.split_once(": ")?.0)
+}
+
+/// Whether the records name every one of `keys`.
+pub(crate) fn names_all(records: &[&Record], keys: &[&String]) -> bool {
+    // All of none is no cover: a finding that names nothing is asked.
+    !keys.is_empty()
+        && keys
+            .iter()
+            .all(|k| records.iter().any(|r| r.lost.contains(k)))
+}
+
 /// Whether a reason given before covers a harm. What could not be seen is never
 /// covered: nobody knows what an earlier reason was about.
 pub(crate) fn covers(records: &[Record], harm: &crate::drawn::Harm, given: &Given) -> bool {
@@ -328,18 +379,19 @@ pub(crate) fn covers(records: &[Record], harm: &crate::drawn::Harm, given: &Give
         return false;
     }
     let of_this = |r: &&Record| match given {
-        Given::Part(at) => !r.address.is_empty() && at.contains(&r.address.as_str()),
-        Given::Change(left) => !left.is_empty() && left.iter().all(|l| r.left.contains(l)),
+        Given::Part(at) => of_part(r, crate::drawn::KIND, at),
+        Given::Change(left) => {
+            r.kind == crate::drawn::KIND
+                && !said(&r.reason).is_empty()
+                && !left.is_empty()
+                && left.iter().all(|l| r.left.contains(l))
+        }
     };
-    let known: Vec<&Record> = records
-        .iter()
-        .filter(|r| r.kind == crate::drawn::KIND && !said(&r.reason).is_empty())
-        .filter(of_this)
-        .collect();
+    let known: Vec<&Record> = records.iter().filter(of_this).collect();
     let has = |r: &Record| lost.iter().all(|l| r.lost.contains(l));
     match given {
         // What was done to one part may have taken several reasons.
-        Given::Part(_) => (lost.iter()).all(|l| known.iter().any(|r| r.lost.contains(l))),
+        Given::Part(_) => names_all(&known, &lost.iter().collect::<Vec<_>>()),
         Given::Change(_) => known.into_iter().any(has),
     }
 }
@@ -385,46 +437,12 @@ pub fn records(p: &Project) -> Vec<Record> {
         .unwrap_or_default()
 }
 
-/// The records of one action: the same edit, reason, way and time.
-fn actions(records: &[Record]) -> Vec<Vec<&Record>> {
-    let mut all: Vec<Vec<&Record>> = vec![];
-    for r in records {
-        let same = |a: &&mut Vec<&Record>| {
-            let f = a[0];
-            (&f.edit, &f.reason, &f.via, &f.at) == (&r.edit, &r.reason, &r.via, &r.at)
-        };
-        match all.iter_mut().find(same) {
-            Some(a) => a.push(r),
-            None => all.push(vec![r]),
-        }
-    }
-    all
-}
-
-/// The records as the build report and the exports list them: one entry for one
-/// action, with its files under it when it has more than one.
-pub(crate) fn report_list(records: &[Record]) -> String {
-    if records.is_empty() {
-        return "None.\n".into();
-    }
-    let one = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    actions(records)
-        .iter()
-        .map(|a| {
-            let r = a[0];
-            let (edit, reason) = (one(&r.edit), one(&r.reason));
-            let how = format!("{}, {}", one(&r.via), one(&r.at));
-            if let [r] = a[..] {
-                let (what, path) = (phrase(&r.kind), one(&r.path));
-                return format!("- {edit} — {what} ({path}): {reason} [{how}]\n");
-            }
-            let mut s = format!("- {edit}: {reason} [{how}]\n");
-            for r in a {
-                s += &format!("  - {} ({})\n", phrase(&r.kind), one(&r.path));
-            }
-            s
-        })
-        .collect()
+/// The kinds, each once, in the order of the phrase table.
+pub(crate) fn in_order<'a>(kinds: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut v: Vec<&str> = kinds.collect();
+    v.sort_by_key(|k| order(k));
+    v.dedup();
+    v.into_iter().map(str::to_owned).collect()
 }
 
 fn order(kind: &str) -> usize {
@@ -494,6 +512,15 @@ impl Found {
         Found {
             path,
             kind: crate::drawn::KIND,
+            after: String::new(),
+        }
+    }
+
+    /// The finding of an edit that pushes a warning out of sight.
+    pub(crate) fn look(path: String) -> Found {
+        Found {
+            path,
+            kind: crate::look::KIND,
             after: String::new(),
         }
     }
@@ -585,26 +612,39 @@ pub(crate) fn reason(p: &Project, label: &str, found: &[Found]) -> Result<(Strin
         let message = not_made(p, label, &whole(p, found));
         return Err(unmade(p, label, found, message));
     };
-    let reason = said(&o.reason);
+    crate::secrets::keep(&o.reason)?;
+    match worded(&o.reason) {
+        Ok(reason) => Ok((reason, o.via)),
+        Err(message) => Err(unmade(p, label, found, message.into())),
+    }
+}
+
+/// The words of a reason, or what is wrong with them.
+fn worded(typed: &str) -> std::result::Result<String, &'static str> {
+    let reason = said(typed);
     if reason.is_empty() || reason.starts_with("--") {
-        let message = "Not made: an override needs a reason. Say why after --override.";
-        return Err(unmade(p, label, found, message.into()));
+        return Err("Not made: an override needs a reason. Say why after --override.");
     }
     if reason.chars().count() > LONGEST {
-        let message = "Not made: a reason is at most 500 characters.";
-        return Err(unmade(p, label, found, message.into()));
+        return Err("Not made: a reason is at most 500 characters.");
     }
-    Ok((reason, o.via))
+    Ok(reason)
+}
+
+/// Other words for a reason on record, refused as a new one would be.
+pub(crate) fn a_reason(p: &Project, typed: &str) -> Result<String> {
+    crate::secrets::keep(typed)?;
+    worded(typed).map_err(|message| p.refuse(3, message.into()))
 }
 
 /// The number of an `o-<n>` id.
-fn number(id: &str) -> u64 {
+pub(crate) fn number(id: &str) -> u64 {
     id.strip_prefix("o-")
         .and_then(|n| n.parse().ok())
         .unwrap_or(0)
 }
 
-fn counter(p: &Project) -> std::path::PathBuf {
+pub(crate) fn counter(p: &Project) -> std::path::PathBuf {
     p.path(STUDIO_DIR).join("undo").join("override-ids")
 }
 
@@ -665,6 +705,9 @@ pub(crate) fn new_records(
             after: f.after.clone(),
             lost: vec![],
             left: vec![],
+            unseen: false,
+            act: format!("o-{}", last + 1),
+            log: vec![Entry::new(What::Given, p.who(), via.name(), &at, reason)],
         })
         .collect()
 }
@@ -686,7 +729,7 @@ fn set_clock() -> Option<String> {
 }
 
 /// Now, as `YYYY-MM-DDTHH:MM:SSZ`.
-fn now_utc() -> String {
+pub(crate) fn now_utc() -> String {
     set_clock().unwrap_or_else(|| {
         let secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -856,9 +899,16 @@ pub fn readable(p: &Project) -> Result<()> {
     fn parses<T: serde::de::DeserializeOwned>(b: &[u8]) -> bool {
         serde_json::from_slice::<T>(b).is_ok()
     }
-    let files: [(String, Check); 2] = [
-        (path(), parses::<Vec<Record>>),
+    // A log whose first entry is not `given` is no log.
+    fn logged(b: &[u8]) -> bool {
+        serde_json::from_slice::<Vec<Record>>(b).is_ok_and(|all| {
+            (all.iter()).all(|r| r.log.first().is_none_or(|e| e.what == What::Given))
+        })
+    }
+    let files: [(String, Check); 3] = [
+        (path(), logged),
         (crate::made::path(), parses::<crate::made::Made>),
+        (crate::wishes::path(), parses::<Vec<crate::wishes::Wish>>),
     ];
     for (file, ok) in files {
         let fine = match std::fs::read(p.path(&file)) {
@@ -888,19 +938,31 @@ pub struct ReviewRow {
 /// lines are worked out each time, never stored (SP-9).
 pub fn review(p: &Project) -> Vec<ReviewRow> {
     let mut rows = needing(p);
-    for (name, empty, of) in [
-        ("Overrides", "There are no overrides.", override_rows(p)),
-        (
-            "Core work orders",
-            "There are no core work orders.",
-            order_rows(p),
-        ),
-    ] {
-        if of.is_empty() {
-            rows.push(row(name, empty.into(), "", ""));
-        }
-        rows.extend(of);
+    // The first card in the window must also name outstanding confirmations.
+    // Keep any per-file actions first and keep their paths paired with them.
+    if p.is_in_window()
+        && let Ok(list) = reasons::list(p, "to-confirm")
+        && !list.rows.is_empty()
+    {
+        rows.retain(|r| r.text != "Nothing needs a decision.");
+        let n = list.rows.len();
+        let plural = if n == 1 { "" } else { "s" };
+        rows.push(row(
+            "Needs a decision",
+            format!("{n} reason{plural} to confirm before hand-over. Open Reasons."),
+            "",
+            "",
+        ));
     }
+    // The card of the reasons: the count (T-13); the rows are in their tab.
+    let count = reasons::count_line(p).unwrap_or_else(|| "There are no overrides.".into());
+    rows.push(row("Reasons", count, "", ""));
+    let orders = order_rows(p);
+    if orders.is_empty() {
+        let none = "There are no core work orders.";
+        rows.push(row("Core work orders", none.into(), "", ""));
+    }
+    rows.extend(orders);
     rows
 }
 
@@ -913,35 +975,8 @@ fn row(group: &str, text: String, path: &str, address: &str) -> ReviewRow {
     }
 }
 
-/// One row for each action; its files are under it.
-fn override_rows(p: &Project) -> Vec<ReviewRow> {
-    let one = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    actions(&records(p))
-        .iter()
-        .map(|a| {
-            let r = a[0];
-            let (edit, reason) = (one(&r.edit), one(&r.reason));
-            if let [r] = a[..] {
-                let text = format!("{edit} — {}: {reason}", phrase(&r.kind));
-                return row("Overrides", text, &r.path, &r.address);
-            }
-            let under: Vec<String> = a
-                .iter()
-                .map(|r| format!("{} ({})", one(&r.path), phrase(&r.kind)))
-                .collect();
-            let address = a.iter().map(|r| &r.address).find(|a| !a.is_empty());
-            row(
-                "Overrides",
-                format!("{edit}: {reason}"),
-                &under.join("\n"),
-                address.map_or("", String::as_str),
-            )
-        })
-        .collect()
-}
-
 /// One row for each core work order, by number.
-fn order_rows(p: &Project) -> Vec<ReviewRow> {
+pub(crate) fn order_rows(p: &Project) -> Vec<ReviewRow> {
     let mut rows: Vec<(u64, ReviewRow)> =
         std::fs::read_dir(crate::export::exports_dir(p).join("core"))
             .into_iter()
@@ -973,24 +1008,30 @@ fn needing(p: &Project) -> Vec<ReviewRow> {
     if p.look_only() {
         return nothing();
     }
-    let lines = match decisions(p) {
-        Ok(lines) => lines,
-        Err(e) => {
-            return vec![needs(
-                format!(
-                    "The zone check could not run ({e}), so Studio cannot say what needs a decision."
-                ),
-                "",
-                "",
-            )];
-        }
-    };
+    match to_decide(p) {
+        Ok(rows) if rows.is_empty() => nothing(),
+        Ok(rows) => rows,
+        Err(e) => vec![needs(
+            format!(
+                "The zone check could not run ({e}), so Studio cannot say what needs a decision."
+            ),
+            "",
+            "",
+        )],
+    }
+}
+
+/// The lines that need a decision: none when nothing does.
+pub(crate) fn to_decide(p: &Project) -> Result<Vec<ReviewRow>> {
+    let needs =
+        |text: String, path: &str, address: &str| row("Needs a decision", text, path, address);
+    let lines = decisions(p)?;
     if lines.is_empty() {
-        return nothing();
+        return Ok(vec![]);
     }
     let records = records(p);
     let mut taken = BTreeSet::new();
-    lines
+    Ok(lines
         .into_iter()
         // One line for a link, whatever else is true of it.
         .filter_map(|(path, _, text)| {
@@ -1007,7 +1048,7 @@ fn needing(p: &Project) -> Vec<ReviewRow> {
                 .map_or("", |r| &r.address);
             needs(text, &path, address)
         })
-        .collect()
+        .collect())
 }
 
 /// Whether the project holds no file of its own at `path`, which neither
@@ -1307,4 +1348,132 @@ pub fn standing(p: &Project) -> Result<Standing> {
     });
     out.unmet = found;
     Ok(out)
+}
+
+/// The cases every cover must fail closed on.
+#[cfg(test)]
+mod cover_tests {
+    use super::*;
+    use crate::reasons::{Entry, What};
+    use crate::who::Who;
+
+    const AT: &str = "wallet.slint#RingCard/7";
+
+    fn record(kind: &str) -> Record {
+        Record {
+            id: "o-1".into(),
+            kind: kind.into(),
+            address: AT.into(),
+            reason: "because".into(),
+            lost: vec!["a: words (1)".into()],
+            left: vec!["f 00".into()],
+            ..Record::default()
+        }
+    }
+
+    /// Each way a record can be no cover.
+    fn spoiled(kind: &str) -> Vec<(&'static str, Record)> {
+        let with = |f: &dyn Fn(&mut Record)| {
+            let mut r = record(kind);
+            f(&mut r);
+            r
+        };
+        vec![
+            ("empty list", with(&|r| r.lost.clear())),
+            ("empty reason", with(&|r| r.reason.clear())),
+            ("unseen reason", with(&|r| r.reason = "\u{200b} ".into())),
+            ("empty address, or gone", with(&|r| r.address.clear())),
+            (
+                "moved",
+                with(&|r| r.address = "wallet.slint#RingCard/8".into()),
+            ),
+            (
+                "renamed",
+                with(&|r| r.address = "purse.slint#RingCard/7".into()),
+            ),
+            ("unknown kind", with(&|r| r.kind = "unknown".into())),
+            (
+                "other words",
+                with(&|r| r.lost = vec!["a: other (1)".into()]),
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_record_covers_only_what_it_names_at_its_part() {
+        let kind = crate::look::KIND;
+        let keys = ["a: words (1)".to_owned()];
+        let keys: Vec<&String> = keys.iter().collect();
+        let holds = |r: &Record| of_part(r, kind, &[AT, ""]) && names_all(&[r], &keys);
+        assert!(holds(&record(kind)));
+        for (case, r) in spoiled(kind) {
+            assert!(!holds(&r), "{case}");
+        }
+        // Nothing to name is not all of it named.
+        assert!(!names_all(&[&record(kind)], &[]));
+        assert!(!names_all(&[], &keys));
+    }
+
+    #[test]
+    fn a_covered_harm_fails_closed_by_part_and_by_change() {
+        let harm = crate::drawn::Harm {
+            lost: vec![crate::drawn::Lost {
+                screen: "a".into(),
+                title: "A".into(),
+                text: "words".into(),
+                looks: Default::default(),
+                count: 1,
+                which: [1].into(),
+                in_look: Default::default(),
+            }],
+            undecided: None,
+        };
+        let left = ["f 00".to_owned()];
+        let part = [AT];
+        for given in [Given::Part(&part), Given::Change(&left)] {
+            let by_change = matches!(given, Given::Change(_));
+            let ok = record(crate::drawn::KIND);
+            assert!(covers(std::slice::from_ref(&ok), &harm, &given));
+            assert!(!covers(&[], &harm, &given), "no record");
+            assert!(
+                !covers(std::slice::from_ref(&ok), &Default::default(), &given),
+                "nothing named is nothing covered"
+            );
+            for (case, r) in spoiled(crate::drawn::KIND) {
+                // A change is known by what it left in the files, wherever the
+                // record's part is.
+                let elsewhere = ["empty address, or gone", "moved", "renamed"].contains(&case);
+                let is = covers(&[r], &harm, &given);
+                assert_eq!(is, by_change && elsewhere, "{case}");
+            }
+        }
+        let empty = Given::Change(&[]);
+        assert!(!covers(&[record(crate::drawn::KIND)], &harm, &empty));
+    }
+
+    #[test]
+    fn an_agent_takes_no_reason_that_is_not_waiting() {
+        let agent = Who::default();
+        let given = Entry::new(What::Given, &agent, "cli", "t", "because");
+        let mut waiting = record(crate::look::KIND);
+        waiting.log = vec![given.clone()];
+        let mut confirmed = waiting.clone();
+        confirmed.id = "o-2".into();
+        confirmed.act = "o-2".into();
+        let person = Who {
+            kind: crate::who::Kind::Person,
+            ..Who::default()
+        };
+        let yes = Entry::new(What::Confirmed, &person, "cli", "t", "because");
+        confirmed.log.push(yes);
+        let mut unlogged = record(crate::look::KIND);
+        unlogged.id = "o-3".into();
+        unlogged.act = "o-3".into();
+        let all = vec![waiting, confirmed, unlogged];
+        let left: Vec<String> = (crate::reasons::standing(all, &agent).into_iter())
+            .map(|r| r.id)
+            .collect();
+        // A record from before the logs reads as waiting too.
+        assert_eq!(left, ["o-1", "o-3"]);
+    }
 }

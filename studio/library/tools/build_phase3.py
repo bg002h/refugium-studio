@@ -3,10 +3,13 @@
 (work/render/<proj>/<board>.png at canvas.json w x h) and the design-system previews (work/rv/ds-*.png)."""
 import json, subprocess, sys, shutil
 from pathlib import Path
+import os as _env
+LIB_CACHE = Path(_env.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "refugium-studio/library"
+LIB_CACHE.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(Path(__file__).parent))
 from libtools import *
 
-W = Path("/scratch/cache/studio-lib-tools/work")
+W = Path(str(LIB_CACHE / "work"))
 RENDER, RV = W / "render", W / "rv"
 idx = Index()
 idx.items = [i for i in idx.items if i["kind"] != "design"]
@@ -44,8 +47,8 @@ def by_rule(proj, b, title):
     t = title
     if proj == "chosen-screens":
         g = {"SynthGrid": DASH, "SynthGridRowB-ruled": DASH, "RingAlign": DASH, "D1-grid": DASH, "D2-grid-states": DASH, "R3-recheck-balance": DASH,
-             "SynthWallet": WALLET, "D3-wait-wallet": WALLET, "D4-date-wallet": WALLET,
-             "SynthConfirm": MOVE, "D5-confirm-step1": MOVE, "D6-confirm-step2": MOVE, "R5-refresh-older-epoch": MOVE, "DarkRefresh": MOVE,
+             "SynthWallet": WALLET, "D3-wait-wallet": WALLET,
+             "SynthConfirm": MOVE, "D5-confirm-step1": MOVE, "R5-refresh-older-epoch": MOVE, "DarkRefresh": MOVE,
              "D7-entry-links": START, "D8-plates-signers": PLATES, "R1-send": SEND}.get(b, OTHER)
         return g, t, False
     if proj == "design-directions":
@@ -69,11 +72,21 @@ def by_rule(proj, b, title):
     raise SystemExit("no rule " + proj)
 
 SKIP = {("wait-vs-date", "DarkWait"), ("wait-vs-date", "DarkRefresh")}  # same boards as chosen-screens; loaded once
+# Only these boards from the three collections belong in the public library.
+PUBLIC_BOARDS = {
+    "wallet-ui": {"Create", "Engrave", "Main"},
+    "chosen-screens": {"D2-grid-states", "RingAlign", "SynthGrid", "DarkRefresh", "SynthConfirm",
+                       "DarkWait", "D8-plates-signers", "SynthWallet"},
+    "grid-directions": {"HorizonGrid", "InstrumentGrid", "SynthGridRowA", "SynthGridRowC", "SynthGridRowD",
+                        "ShelvesGrid", "HorizonConfirm", "InstrumentConfirm", "LedgerConfirm", "ShelvesConfirm",
+                        "D9-narrow", "HorizonWallet", "InstrumentWallet", "LedgerWallet", "ShelvesWallet"},
+}
 for proj in SHORT:
     cv = json.loads((SRC / proj / "project/canvas.json").read_text())["boards"]
     for key, v in cv.items():
         b = key[:-len(".dc.html")]
         if (proj, b) in SKIP: continue
+        if proj in PUBLIC_BOARDS and b not in PUBLIC_BOARDS[proj]: continue
         png = RENDER / proj / (b + ".png")
         if not png.exists():  # listed on the canvas, html not on disk (the four "Current build" boards)
             print("MISSING", proj, b); continue

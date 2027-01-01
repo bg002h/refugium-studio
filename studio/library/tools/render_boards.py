@@ -3,6 +3,9 @@
 render_boards.py WORK OUT [project ...]   -> OUT/<project>/<board>.png and OUT/report.json"""
 import json, subprocess, sys, os
 from pathlib import Path
+import os as _env
+LIB_CACHE = Path(_env.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "refugium-studio/library"
+LIB_CACHE.mkdir(parents=True, exist_ok=True)
 from concurrent.futures import ThreadPoolExecutor
 WORK = Path(sys.argv[1]).resolve(); OUT = Path(sys.argv[2]).resolve(); only = sys.argv[3:]
 jobs = []
@@ -15,7 +18,7 @@ for c in sorted(WORK.glob("*/project/canvas.json")):
 def go(j):
     proj, name, w, h, root = j
     out = OUT / proj / (name.replace(".dc.html", "") + ".png"); out.parent.mkdir(parents=True, exist_ok=True)
-    prof = f"/scratch/cache/studio-lib-tools/work/prof-{proj}-{name}"
+    prof = str(LIB_CACHE / "work" / f"prof-{proj}-{name}")
     subprocess.run(["env", "-u", "DISPLAY", "-u", "WAYLAND_DISPLAY", "/usr/bin/chromium", "--headless=new", "--disable-gpu", "--no-sandbox",
                     f"--user-data-dir={prof}", "--hide-scrollbars", f"--window-size={w},{h}", "--virtual-time-budget=10000",
                     f"--screenshot={out}", "file://" + str(root / name)], capture_output=True, timeout=180)

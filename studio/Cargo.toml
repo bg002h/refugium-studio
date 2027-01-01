@@ -1,11 +1,9 @@
-# In the wallet's source tree:
 # Refugium Studio (trial). A workspace of its OWN, with its own Cargo.lock: the
-# product's workspace (../Cargo.toml) never sees it, so no default or release
+# product's workspace (the wallet's Cargo.toml) never sees it, so no default or release
 # build of mr-gui contains any of it (scripts/studio-check.sh proves that).
 [workspace]
 resolver = "3"
-members = ["engine", "window"]
-exclude = ["app"]
+members = ["engine", "app", "window"]
 
 [workspace.package]
 version = "0.1.0"
@@ -33,11 +31,15 @@ vtable = "*"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
-# A path dependency's own patches do not apply to this workspace, so this patch
-# is repeated exactly from the wallet's Cargo.toml.
+# Repeated exactly from the wallet's Cargo.toml: a path dependency's own patches do not
+# apply to this workspace.
 [patch.crates-io]
+miniscript = { git = "https://github.com/rust-bitcoin/rust-miniscript", rev = "ff4732e5f75aa555682343cb180fa72ee3e8e9d5" }
 accesskit_atspi_common = { path = "../third_party/accesskit_atspi_common" }
 
 [profile.dev]
 opt-level = 2
 debug = "line-tables-only"
+
+[profile.dev.package.mr-gui-ui]
+opt-level = 0

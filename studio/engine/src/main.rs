@@ -9,8 +9,9 @@ use studio_engine::overrides::Via;
 use studio_engine::project::OLD_SOURCE;
 use studio_engine::slint_tree::Tree;
 use studio_engine::{
-    Project, Result, StudioError, art, build, check, err, export, hand, journal, ops, overrides,
-    projects, reach, rust_text, screens, shots, versions, yours, zones,
+    Project, Result, StudioError, art, build, check, err, export, hand, handover, journal, may,
+    ops, overrides, page, projects, reach, reasons, rust_text, screens, shots, versions, who,
+    wishes, yours, zones,
 };
 
 const HELP: &str = "mr-studio [--project DIR] [--json] COMMAND
@@ -25,6 +26,11 @@ Looking
   inspect ADDRESS [--shown TEXT]   everything about one part
   find WORDS                       where words are in the app
   hidden | flags | notes | edits   what has been done
+  changed [--page]                 what is changed, in words; --page: with pictures, as a page
+  reasons [LIST]                   the reasons an agent gave: all, to-confirm, confirmed,
+                                   not-looked-at-again; or everyone
+  wishes                           what was asked for, and what became of it
+  may text|hide|style|wire ...     would this edit need a reason? (changes nothing)
   art [GROUP]                      the art library
   zone PATH...                     the zone of each path: free, warned (and why), core,
                                    or not code
@@ -40,6 +46,12 @@ Editing
   art-in ADDRESS ART [--before] [--width N] [--at X,Y]
   art-replace ADDRESS ART | background ADDRESS ART | art-out ADDRESS
   art-set ADDRESS [--width N] [--align A] [--color C|none] [--by X,Y]
+  confirm-reason ID --person NAME  a person confirms a reason an agent gave; --same: also those
+                                   with the same words on the same kind of change
+  look-again ID --person NAME      a person looks at a confirmed reason a second time
+  change-reason ID --override WHY  other words for a reason; the old ones are kept
+  wish ADDRESS|SCREEN WORDS        ask for something Studio cannot do
+  wish-change ID WORDS | wish-done ID | wish-withdraw ID | wish-open ID
   wire ADDRESS SCREEN              make a button open a screen
   confirm PATH --override WHY      keep a change Studio did not make part by part, or one
                                    the newer source now asks a reason for
@@ -62,6 +74,7 @@ Your screens
   note ADDRESS WORDS               (empty words take the note away)
   undo | redo | history
 Handing over
+  hand-over [NAME]                 everything for the wallet team, in one folder
   todo [NAME]                      write the to-do list: every part of Your screens with no
                                   code behind it, with a picture of each, under the project
                                   in studio-exports/DATE-NAME/ (NAME: “to-do”)
@@ -75,11 +88,15 @@ Versions
                                    in --project; prints its folder
   check                            does the project compile
 
+With every command: --agent NAME or --person NAME says who you are. With neither, a reason
+counts as an agent's, and a person has to confirm it before the design is handed over.
+
 Some edits change more than words and looks (the list of screens, the wallet program's own
 code, words on a funds screen). Studio makes them only with --override \"WHY\"; the reason is
 kept and shown for review. Studio never changes the wallet's core: it writes a core work order
 for the wallet team instead.
-Exit codes: 0 done, 1 any other error, 2 it would change the core, 3 it needs a reason
+Exit codes: 0 done, 1 any other error, 2 it would change the core,
+3 it needs a reason, a confirmation or a decision
 (--override \"WHY\"; for a build, confirm PATH --override \"WHY\").
 
 An address looks like start.slint#StartScreen/0.1 or start.slint#StartScreen/create-button.
@@ -87,7 +104,10 @@ The project is the folder given, $STUDIO_PROJECT, or the current one.";
 
 /// The verbs that work on a project with a screen its base does not classify:
 /// those that read for information and those that are a way back.
-const STILL_WORK: [&str; 21] = [
+const STILL_WORK: [&str; 24] = [
+    "reasons",
+    "wishes",
+    "changed",
     "reach",
     "elements",
     "warnings",
@@ -114,7 +134,18 @@ const STILL_WORK: [&str; 21] = [
 
 /// The verbs a project from before the split refuses (E-4): those that write
 /// it or its versions (but `save`), `zone`, `build` and the exports.
-const OLD_REFUSES: [&str; 30] = [
+const OLD_REFUSES: [&str; 41] = [
+    "hand-over",
+    "may",
+    "wish",
+    "wish-change",
+    "wish-done",
+    "wish-withdraw",
+    "wish-open",
+    "changed",
+    "confirm-reason",
+    "look-again",
+    "change-reason",
     "variant-screens",
     "hide",
     "show",
@@ -160,7 +191,7 @@ fn args() -> Args {
     let mut it = std::env::args().skip(1);
     while let Some(x) = it.next() {
         match x.strip_prefix("--") {
-            Some(k @ ("json" | "everywhere" | "before" | "inside" | "help")) => {
+            Some(k @ ("json" | "everywhere" | "before" | "inside" | "help" | "same" | "page")) => {
                 a.opt.insert(k.into(), String::new());
             }
             Some(k) => {
@@ -208,6 +239,18 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
         println!("{HELP}");
         return Ok(());
     };
+    // Who is asking is settled before anything is read or written.
+    let who = who::command_line(
+        a.opt.get("person").map(String::as_str),
+        a.opt.get("agent").map(String::as_str),
+        &who::environment,
+        who::terminal(),
+    )?;
+    if matches!(cmd.as_str(), "look-again" | "change-reason") && a.opt.contains_key("same") {
+        // Exit 2; nothing has been opened yet.
+        eprintln!("`{cmd}` does not take --same: that option belongs to confirm-reason.");
+        std::process::exit(2);
+    }
     let dir = a
         .opt
         .get("project")
@@ -230,7 +273,7 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
         println!("{}", p.root().display());
         return Ok(());
     }
-    let mut p = Project::open(&dir)?;
+    let mut p = Project::open(&dir)?.by(who);
     if let Some(reason) = a.opt.get("override") {
         p = p.with_override(reason.clone(), Via::Cli);
     }
@@ -242,6 +285,21 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
         p.classified()?;
     }
     let all = a.opt.contains_key("everywhere");
+    // Commands that can change program source keep the same (reentrant)
+    // journal turn from the edit through the check and any take-back.
+    let _turn = matches!(
+        cmd.as_str(),
+        "text"
+            | "promote-screen"
+            | "rename-screen"
+            | "delete-screen"
+            | "redo"
+            | "load"
+            | "revert-path"
+            | "variant-screens"
+    )
+    .then(|| journal::lock(&p))
+    .transpose()?;
     let done = |mut o: ops::Outcome| -> Result<()> {
         // Text in the program: the same check the window's rebuild makes.
         if o.rebuild
@@ -270,7 +328,16 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
                 _ => more,
             });
         }
-        show(json, &o, |o| {
+        #[derive(serde::Serialize)]
+        struct Said {
+            #[serde(flatten)]
+            o: ops::Outcome,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            by: Option<reasons::By>,
+        }
+        let by = (!o.overrides.is_empty()).then(|| reasons::by(p.who()));
+        show(json, &Said { o, by }, |s| {
+            let o = &s.o;
             println!("{}", o.message);
             if let Some(a) = &o.address {
                 println!("  at {a}");
@@ -283,6 +350,9 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
             }
             for f in &o.overrides {
                 println!("{}", f.line());
+            }
+            if !o.overrides.is_empty() {
+                println!("{}", reasons::written_by(p.who()));
             }
             if let Some(l) = o.last {
                 println!("{l}");
@@ -519,6 +589,28 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
                 by: pair(&a, "by")?,
             },
         )?)?,
+        "may" => {
+            let other = || {
+                StudioError(format!(
+                    "`may` answers for text, hide, style and wire. See: {} --help",
+                    p.command()
+                ))
+            };
+            let answer = match a.pos.get(1).map(String::as_str) {
+                Some("text") => may::text(&p, arg(2, "a text")?, all),
+                Some("hide") => may::hide(&p, arg(2, "an address")?, &[], &[]),
+                Some("style") => may::style(&p, arg(2, "an address")?, all, &[], &[]),
+                Some("wire") => may::wire(&p, arg(2, "a button")?, arg(3, "a screen")?),
+                _ => return Err(other()),
+            };
+            show(json, &answer, |v| {
+                println!("{}", v.text);
+                if v.answer == "free" {
+                    println!("{}", may::LOOKS_TOO);
+                }
+            });
+            std::process::exit(answer.code().into());
+        }
         "wire" => done(ops::wire(&p, arg(1, "a button")?, arg(2, "a screen")?)?)?,
         "variant-screens" => done(studio_engine::variants::install(&p)?)?,
         "new-screen" => {
@@ -648,9 +740,25 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
             println!("It compiles.");
         }
         "tested" => println!("{}", export::build_line(&p).1),
+        "hand-over" => {
+            let x = handover::make(
+                &p,
+                &a.pos[1..].join(" "),
+                &mut |s| shots::take(&p, s),
+                &mut |t| eprintln!("{t}"),
+            )?;
+            let said = serde_json::json!({"written": x.dir, "missing": x.missing});
+            show(json, &said, |_| {
+                println!("{}", x.done());
+                for m in &x.missing {
+                    println!("  No picture: {m}");
+                }
+            });
+        }
         "todo" => {
             let x = export::todo(&p, &a.pos[1..].join(" "), &mut |s| shots::take(&p, s))?;
             exported(&x);
+            println!("{}", handover::one_part(&p));
         }
         "work-order" => {
             let screen = arg(1, "a screen")?;
@@ -658,6 +766,7 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
                 shots::take(&p, s)
             })?;
             exported(&x);
+            println!("{}", handover::one_part(&p));
         }
         "zone" => {
             arg(1, "a path")?;
@@ -673,14 +782,88 @@ fn run(opened: &mut Option<Project>) -> Result<()> {
                 if v.is_empty() {
                     println!("None.");
                 }
-                for r in v {
-                    println!("{} — {}: {}", r.edit, overrides::phrase(&r.kind), r.reason);
+                for line in reasons::override_lines(v) {
+                    println!("{line}");
                 }
             });
         }
+        "changed" if a.opt.contains_key("page") => {
+            let w = page::write(&p, &mut |_| {})?;
+            let missing: Vec<_> = (w.missing.iter())
+                .map(|(screen, why)| serde_json::json!({"screen": screen, "why": why}))
+                .collect();
+            let said = serde_json::json!({"written": w.path, "missing": missing});
+            show(json, &said, |_| {
+                println!("Written: {}", w.path.display());
+                for (screen, why) in &w.missing {
+                    println!("  No picture: {screen}: {why}");
+                }
+            });
+        }
+        "changed" if json => show(json, &page::changed(&p)?, |_| {}),
+        "changed" => print!("{}", page::text(&p)?),
+        "reasons" => {
+            let l = reasons::list(&p, a.pos.get(1).map_or("all", String::as_str))?;
+            show(json, &l.rows, |_| println!("{}", l.text()));
+        }
+        "confirm-reason" => {
+            let id = arg(1, "a reason's ID")?;
+            let same = a.opt.contains_key("same");
+            say(json, reasons::confirm(&p, id, same, Via::Cli)?);
+        }
+        "look-again" => {
+            let id = arg(1, "a reason's ID")?;
+            say(json, reasons::look_again(&p, id, Via::Cli)?);
+        }
+        "change-reason" => {
+            let id = arg(1, "a reason's ID")?;
+            let why = a.opt.get("override").map_or("", String::as_str);
+            say(json, reasons::change(&p, id, why, Via::Cli)?);
+        }
+        "wish" => {
+            let target = arg(1, "an address or a screen")?;
+            arg(2, "the words")?;
+            // Also without quotes: no word is dropped.
+            let words = a.pos[2..].join(" ");
+            done(wishes::ask(&p, target, None, &words, Via::Cli)?)?;
+        }
+        "wish-change" => {
+            let id = arg(1, "a wish's ID")?;
+            arg(2, "the words")?;
+            let words = a.pos[2..].join(" ");
+            let did = wishes::Did::Changed;
+            done(wishes::mark(&p, id, did, Some(&words), Via::Cli)?)?;
+        }
+        "wish-done" | "wish-withdraw" | "wish-open" => {
+            let did = match cmd.as_str() {
+                "wish-done" => wishes::Did::Done,
+                "wish-withdraw" => wishes::Did::Withdrawn,
+                _ => wishes::Did::Opened,
+            };
+            let id = arg(1, "a wish's ID")?;
+            done(wishes::mark(&p, id, did, None, Via::Cli)?)?;
+        }
+        "wishes" => show(json, &wishes::list(&p)?, |v| {
+            if v.is_empty() {
+                println!("None.");
+            }
+            for row in v {
+                println!("{}", row.line());
+            }
+        }),
         x => return err(format!("There is no command `{x}`. See mr-studio --help.")),
     }
     Ok(())
+}
+
+/// The lines a change of a reason says; with `--json` in the form of the other
+/// edits' outcomes.
+fn say(json: bool, lines: Vec<String>) {
+    let o = ops::Outcome {
+        message: lines.join("\n"),
+        ..Default::default()
+    };
+    show(json, &o, |o| println!("{}", o.message));
 }
 
 /// What an export wrote.

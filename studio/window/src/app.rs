@@ -66,14 +66,21 @@ impl App {
             .stderr(log)
             .spawn()?;
         if let Some(out) = child.stdout.take() {
-            std::thread::spawn(move || {
-                for l in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                    if let Ok(v) = serde_json::from_str(&l) {
-                        hear(v);
+            let started = std::thread::Builder::new().spawn(move || {
+                // The window also needs the final event if the reader stops.
+                crate::work::attempt(|| {
+                    for l in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                        if let Ok(v) = serde_json::from_str(&l) {
+                            hear(v);
+                        }
                     }
-                }
+                });
                 hear(json!({"ev": "gone"}));
             });
+            if let Err(e) = started {
+                App { child }.stop();
+                return Err(e);
+            }
         }
         Ok(App { child })
     }

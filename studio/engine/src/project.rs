@@ -7,7 +7,9 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::may::Verdict;
 use crate::overrides::{Asked, Override, Via};
+use crate::who::{How, Kind, Who};
 use crate::zones::{self, Finding, Manifest};
 
 /// A plain-words failure. Nothing was changed when an operation returns one.
@@ -30,7 +32,16 @@ pub fn err<T>(m: impl Into<String>) -> Result<T> {
 
 impl From<std::io::Error> for StudioError {
     fn from(e: std::io::Error) -> Self {
-        StudioError(format!("A file could not be read or written: {e}"))
+        use std::io::ErrorKind;
+        // The two a person can mend say what to do (T-92, T-93).
+        let why = match e.kind() {
+            ErrorKind::InvalidFilename => "the name is too long. Use a shorter name.".to_owned(),
+            ErrorKind::StorageFull | ErrorKind::QuotaExceeded => {
+                "the disk is full. Free some space, then try again.".to_owned()
+            }
+            _ => e.to_string(),
+        };
+        StudioError(format!("A file could not be read or written: {why}"))
     }
 }
 
@@ -71,6 +82,8 @@ pub struct Project {
     look_only: bool,
     /// The reason typed for the edit being made.
     given: Option<Override>,
+    pub(crate) promotion: Option<String>,
+    pub(crate) preview_target: Option<PathBuf>,
     /// The exit code of the refusal of the last edit; 0 when it was none.
     refusal: Arc<AtomicU8>,
     /// What the last refusal for want of a reason was about: for the dialog.
@@ -92,7 +105,22 @@ pub struct Project {
     loss: Arc<Mutex<Option<String>>>,
     /// Every edit is looked at as it is drawn.
     draws: bool,
+    /// Set on the copy `may` asks: an edit stops before its first write and
+    /// leaves here what it would say.
+    judging: Option<Arc<Mutex<Option<Verdict>>>>,
+    /// No compile check after an edit: see [`Project::unchecked`].
+    unchecked: bool,
+    /// Who is working; empty until somebody said. Shared by every copy of
+    /// the project, so that the window's answer reaches its worker too.
+    who: Arc<OnceLock<Who>>,
 }
+
+/// What a project nobody said anything about is worked on by.
+static NOBODY: Who = Who {
+    kind: Kind::Unknown,
+    name: String::new(),
+    how: How::NotSaid,
+};
 
 /// Set for the tests of everything else, which edit projects that hold no app
 /// to draw them. `scripts/studio.sh` takes it out of the environment.
@@ -243,7 +271,9 @@ impl Project {
             Ok(false) => None,
             _ => Some(base_of(&root)?),
         };
-        Project::read_at(root, base)
+        let p = Project::read_at(root, base)?;
+        crate::promotion::on_open(&p)?;
+        Ok(p)
     }
 
     /// Open a copy of a project (the folder a version is built in) under that
@@ -288,6 +318,8 @@ impl Project {
             base,
             look_only,
             given: None,
+            promotion: None,
+            preview_target: None,
             refusal: Arc::default(),
             asked: Arc::default(),
             will: Arc::default(),
@@ -298,13 +330,78 @@ impl Project {
             classified: Arc::default(),
             loss: Arc::default(),
             draws: std::env::var_os(NOT_DRAWN).is_none(),
+            judging: None,
+            unchecked: false,
+            who: Arc::default(),
         })
+    }
+
+    /// The same project, worked on by `who`.
+    pub fn by(mut self, who: Who) -> Project {
+        self.who = Arc::new(OnceLock::from(who));
+        self
+    }
+
+    pub fn who(&self) -> &Who {
+        self.who.get().unwrap_or(&NOBODY)
+    }
+
+    /// Has anybody said who is working?
+    pub fn said_who(&self) -> bool {
+        self.who.get().is_some()
+    }
+
+    /// The answer to the window's question, for this project and every copy
+    /// of it. Only the first answer counts.
+    pub fn answer_who(&self, who: Who) {
+        let _ = self.who.set(who);
     }
 
     /// The same project, with its edits looked at as they are drawn, or not.
     pub fn drawing(mut self, on: bool) -> Project {
         self.draws = on;
         self
+    }
+
+    /// For the row that compares every label with its edit: nothing is drawn
+    /// and nothing compiled. In a build with debug assertions only.
+    #[cfg(debug_assertions)]
+    pub fn unchecked(mut self) -> Project {
+        self.unchecked = true;
+        self.drawing(false)
+    }
+
+    pub(crate) fn compiles(&self) -> bool {
+        !self.unchecked
+    }
+
+    /// The same project, asked what an edit would say: no reason given to it
+    /// counts, and nothing it says reaches the one it came from.
+    pub(crate) fn judging(&self) -> Project {
+        let mut p = self.clone();
+        p.given = None;
+        p.refusal = Arc::default();
+        p.asked = Arc::default();
+        p.will = Arc::default();
+        p.loss = Arc::default();
+        p.part = false;
+        p.taken = vec![];
+        p.judging = Some(Arc::default());
+        p
+    }
+
+    pub(crate) fn is_judging(&self) -> bool {
+        self.judging.is_some()
+    }
+
+    pub(crate) fn judged(&self, v: Verdict) {
+        if let Some(Ok(mut slot)) = self.judging.as_ref().map(|j| j.lock()) {
+            *slot = Some(v);
+        }
+    }
+
+    pub(crate) fn verdict(&self) -> Option<Verdict> {
+        self.judging.as_ref()?.lock().ok()?.take()
     }
 
     pub(crate) fn draws(&self) -> bool {
@@ -437,7 +534,7 @@ impl Project {
         Some(self.refusal.load(Ordering::SeqCst)).filter(|&c| c != 0)
     }
 
-    pub(crate) fn clear_refusal(&self) {
+    pub fn clear_refusal(&self) {
         self.refusal.store(0, Ordering::SeqCst);
     }
 
@@ -517,7 +614,7 @@ impl Project {
     }
 
     /// The same project, reading the screens' files of its base commit.
-    fn at_base(&self) -> Result<Project> {
+    pub(crate) fn at_base(&self) -> Result<Project> {
         let mut at = self.clone();
         let Some(base) = &self.base else {
             return Ok(at);

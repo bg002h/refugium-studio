@@ -31,7 +31,7 @@ pub const KIND: &str = "covered";
 
 /// The designs of the dashboard: what a holder calls each, and its name and its
 /// colours in the wallet.
-const LOOKS: [(&str, &str, &str); 5] = [
+pub(crate) const LOOKS: [(&str, &str, &str); 5] = [
     ("Map", "Map", "Midnight"),
     ("Map on paper", "Map", "Paper"),
     ("Cards", "Cards", "Midnight"),
@@ -63,6 +63,19 @@ pub struct Text {
     /// The same for each small piece of its place, about a letter, in hundredths.
     #[serde(default)]
     pub cells: Vec<[u8; 2]>,
+    /// What of it shows in the window as it opens, without scrolling.
+    #[serde(default)]
+    pub shown: Option<f32>,
+}
+
+/// The same of one text in the smallest window.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Small {
+    /// The elements that show it, inner first.
+    pub at: Vec<String>,
+    pub amber: bool,
+    pub text: String,
+    pub shown: f32,
 }
 
 /// One screen in one design.
@@ -70,9 +83,18 @@ pub struct Text {
 pub struct Page {
     pub id: String,
     pub look: String,
+    /// The same screen, come to from other screens: what it shows then.
+    #[serde(default)]
+    pub also: bool,
     #[serde(default)]
     pub problem: Option<String>,
     pub texts: Vec<Text>,
+    /// The frames of the question that were drawn.
+    #[serde(default)]
+    pub framed: Vec<u64>,
+    /// The screen in the smallest window; an app from before does not say.
+    #[serde(default)]
+    pub small: Option<Vec<Small>>,
 }
 
 /// What an edit took out of sight.
@@ -95,6 +117,8 @@ pub struct Lost {
     pub count: usize,
     /// Which of the texts with these words on the screen, counted from the top.
     pub which: BTreeSet<usize>,
+    /// The same, with the design each is lost in.
+    pub in_look: BTreeSet<(String, usize)>,
 }
 
 impl Harm {
@@ -164,6 +188,7 @@ pub const STATES: [&str; 17] = [
     "Move soon",
     "Refresh soon",
     "Funded",
+    "Open now",
     "Plenty of time",
     // The node's, as every screen's rail and status bar show them.
     "Not connected",
@@ -173,7 +198,6 @@ pub const STATES: [&str; 17] = [
     "Wrong network",
     "Syncing",
     "Tip old",
-    "Wallets disabled",
     "Pruned",
     "Node error",
 ];
@@ -534,7 +558,8 @@ pub(crate) fn compare(
     for b in before {
         let s = all.iter().find(|s| s.id == b.id);
         let title = s.map_or(b.id.as_str(), |s| s.title.as_str());
-        let Some(a) = after.iter().find(|a| a.id == b.id && a.look == b.look) else {
+        let same = |a: &&Page| a.id == b.id && a.look == b.look && a.also == b.also;
+        let Some(a) = after.iter().find(same) else {
             harm.undecided = Some(format!("{title} was not drawn"));
             continue;
         };
@@ -546,6 +571,7 @@ pub(crate) fn compare(
                 Some(l) => {
                     l.looks.insert(b.look.clone());
                     l.count = l.count.max(which.len());
+                    l.in_look.extend(which.iter().map(|n| (b.look.clone(), *n)));
                     l.which.extend(which);
                 }
                 None => harm.lost.push(Lost {
@@ -554,6 +580,7 @@ pub(crate) fn compare(
                     text,
                     looks: BTreeSet::from([b.look.clone()]),
                     count: which.len(),
+                    in_look: which.iter().map(|n| (b.look.clone(), *n)).collect(),
                     which,
                 }),
             }
@@ -572,7 +599,7 @@ pub(crate) fn compare(
 
 /// Whether a screen of yours is watched as a screen of the wallet is: a copy of
 /// one, or a screen of Studio's own that says so (the variant screens).
-fn is_copy(t: &Tree, s: &Screen) -> bool {
+pub(crate) fn is_copy(t: &Tree, s: &Screen) -> bool {
     (t.find(&s.address).ok())
         .and_then(|e| t.comp_of(e))
         .map(|c| &t.files[&t.comps[c].file].text)
@@ -658,8 +685,12 @@ pub(crate) fn reached<'a>(
 // ------------------------------------------------------------------- drawing
 
 /// A name for the project's source as it is now, and the app that draws it.
-fn state(p: &Project, app: &Path) -> Result<String> {
+pub(crate) fn state(p: &Project, app: &Path) -> Result<String> {
     let mut h = Sha256::new();
+    // Promotions also depend on the app's built-in art outside the UI tree.
+    if let Some(stamp) = &p.promotion {
+        h.update(stamp);
+    }
     let m = p.manifest();
     let mut files = vec![];
     let mut dirs = vec![p.path(&m.ui.dir), p.path(&m.ui.art_dir)];
@@ -686,6 +717,10 @@ fn state(p: &Project, app: &Path) -> Result<String> {
     }
     let built = std::fs::metadata(app)?;
     h.update(format!("{:?} {}", built.modified()?, built.len()));
+    h.update(format!(
+        " {:?}",
+        crate::unseen::smallest(p).map_err(|e| e.0)
+    ));
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
@@ -696,19 +731,52 @@ fn kept_in(p: &Project) -> PathBuf {
 /// So many drawings of the source are kept, the newest.
 const KEPT: usize = 40;
 
+fn has_renderer(p: &Project) -> bool {
+    p.path("studio/Cargo.toml").is_file() && p.path("studio/app/src/drawn.rs").is_file()
+}
+
+/// Old projects without a renderer still ask about unchecked drawings.
+/// A build failure in a project that has one cannot be signed away.
+pub(crate) fn promotion_ready(p: &Project) -> Result<()> {
+    if has_renderer(p) {
+        app(p).map_err(crate::StudioError)?;
+    }
+    Ok(())
+}
+
 /// The app that draws the project, built first when it is missing or older than
 /// the words in the program.
-fn app(p: &Project) -> std::result::Result<PathBuf, String> {
+pub(crate) fn app(p: &Project) -> std::result::Result<PathBuf, String> {
     let prog = shots::program(p);
-    if !shots::stale(p, &prog) {
+    // A fresh trial copy has fresh file times even for identical bytes. Only
+    // reuse its renderer and pictures for the very same source and binary.
+    let marker = run_dir(p).join("promotion-drawn");
+    let identity = || {
+        Some(format!(
+            "{} {}",
+            p.promotion.as_ref()?,
+            state(p, &prog).ok()?
+        ))
+    };
+    let ready = if p.preview_target.is_some() {
+        identity().is_some_and(|id| std::fs::read_to_string(&marker).ok() == Some(id))
+    } else {
+        !shots::stale(p, &prog)
+    };
+    if ready {
         return Ok(prog);
     }
     // From before Studio looked, or not the wallet's own source.
-    let has = |f: &str| p.path(f).is_file();
-    if !has("studio/Cargo.toml") || !has("studio/app/src/drawn.rs") {
+    if !has_renderer(p) {
         return Err("this project's source has no Studio app that can draw it".into());
     }
-    shots::build(p).map_err(|e| format!("Studio's app does not build here: {e}"))
+    let app = shots::build(p).map_err(|e| format!("Studio's app does not build here: {e}"))?;
+    if p.preview_target.is_some()
+        && let Some(id) = identity()
+    {
+        let _ = std::fs::write(marker, id);
+    }
+    Ok(app)
 }
 
 /// The screens as they are drawn now, in every design. Drawings of a source that
@@ -719,23 +787,46 @@ pub(crate) fn pages(p: &Project, all: &[&Screen]) -> std::result::Result<Vec<Pag
     }
     let prog = app(p)?;
     let plain = |e: crate::StudioError| e.0;
-    let file = kept_in(p).join(format!("{}.json", state(p, &prog).map_err(plain)?));
+    let state = state(p, &prog).map_err(plain)?;
+    kept(&kept_in(p), &state, all, |want| {
+        let app = std::fs::read_to_string(p.path("studio/app/src/drawn.rs")).unwrap_or_default();
+        draw(p, &prog, want, batches(&app, available()))
+    })
+}
+
+/// The drawings of `all` for the source named `state`, from `dir` where they
+/// are kept there, else made by `draw` and kept. Drawings are kept for the
+/// screens asked about together, and never put together from different
+/// questions: what is compared was made in the same way.
+fn kept(
+    dir: &Path,
+    state: &str,
+    all: &[&Screen],
+    draw: impl FnOnce(&[&&Screen]) -> std::result::Result<Vec<Page>, String>,
+) -> std::result::Result<Vec<Page>, String> {
+    let mut group = Sha256::new();
+    for s in all {
+        group.update(&s.id);
+        group.update([0]);
+    }
+    let group: String = (group.finalize().iter().take(8))
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let file = dir.join(format!("{state}-{group}.json"));
+    let drawn = |have: &[Page]| all.iter().all(|s| whole(have, &s.id));
     let mut have: Vec<Page> = std::fs::read(&file)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
-    let want: Vec<&&Screen> = all.iter().filter(|s| !whole(&have, &s.id)).collect();
-    let again: BTreeSet<&str> = want.iter().map(|s| s.id.as_str()).collect();
-    have.retain(|h| !again.contains(h.id.as_str()));
-    if !want.is_empty() {
-        have.extend(draw(p, &prog, &want)?);
-        let _ = std::fs::create_dir_all(kept_in(p));
+    if !drawn(&have) {
+        let want: Vec<&&Screen> = all.iter().collect();
+        have = draw(&want)?;
+        let _ = std::fs::create_dir_all(dir);
         if let Ok(b) = serde_json::to_vec(&have) {
             let _ = std::fs::write(&file, b);
         }
-        forget_old(p);
+        forget_old(dir);
     }
-    have.retain(|h| all.iter().any(|s| s.id == h.id));
     if let Some(s) = all.iter().find(|s| !whole(&have, &s.id)) {
         return Err(format!("{} was not drawn in every design", s.title));
     }
@@ -752,8 +843,8 @@ fn whole(have: &[Page], id: &str) -> bool {
     (LOOKS.iter()).all(|l| have.iter().any(|h| h.id == id && h.look == l.0))
 }
 
-fn forget_old(p: &Project) {
-    let mut all: Vec<_> = std::fs::read_dir(kept_in(p))
+fn forget_old(dir: &Path) {
+    let mut all: Vec<_> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
@@ -766,27 +857,82 @@ fn forget_old(p: &Project) {
     }
 }
 
-/// Each design is drawn by a process of its own, all at once.
-fn draw(p: &Project, prog: &Path, want: &[&&Screen]) -> std::result::Result<Vec<Page>, String> {
+/// Older apps share state from screen to screen. Their batches must always
+/// start on the same screens, regardless of the memory free at the time.
+fn batches(app: &str, available: Option<u64>) -> usize {
+    if app.lines().any(|l| l.trim_start().starts_with("fn fresh(")) {
+        processes(available)
+    } else {
+        LOOKS.len()
+    }
+}
+
+/// How many processes draw at once, by the memory available in KiB: a process
+/// takes about 800 MB, so so many only with a gigabyte for each.
+fn processes(available: Option<u64>) -> usize {
+    match available.map(|kib| kib >> 20) {
+        Some(20..) => 20,
+        Some(10..) => 10,
+        _ => LOOKS.len(),
+    }
+}
+
+/// The memory a new program can have, in KiB, where the system says it.
+fn available() -> Option<u64> {
+    let said = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = said.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
+    line.split_whitespace().next()?.parse().ok()
+}
+
+/// The screens drawn in every design by about `processes` processes, with
+/// nothing taken from a drawing kept before. For the tests.
+#[doc(hidden)]
+pub fn draw_with(
+    p: &Project,
+    all: &[&Screen],
+    processes: usize,
+) -> std::result::Result<Vec<Page>, String> {
+    let want: Vec<&&Screen> = all.iter().collect();
+    draw(p, &app(p)?, &want, processes)
+}
+
+/// Each design is drawn by processes of its own, all at once, each with a run
+/// of the screens: every screen starts from a new app, so the pages are the
+/// same however they are shared out, and they come back in the same order.
+fn draw(
+    p: &Project,
+    prog: &Path,
+    want: &[&&Screen],
+    processes: usize,
+) -> std::result::Result<Vec<Page>, String> {
     let screens: Vec<_> = want
         .iter()
         .map(|s| json!({"id": s.id, "route": s.route, "needs": s.needs}))
         .collect();
+    let small = crate::unseen::smallest(p).map_err(|e| e.0)?;
+    let each = screens.len().div_ceil((processes / LOOKS.len()).max(1));
     std::thread::scope(|scope| {
-        let asked: Vec<_> = LOOKS
-            .iter()
-            .map(|&(name, design, palette)| {
+        let mut asked = vec![];
+        for (name, design, palette) in LOOKS {
+            for (n, part) in screens.chunks(each.max(1)).enumerate() {
                 let ask = json!({
                     "looks": [{"name": name, "design": design, "palette": palette}],
-                    "screens": screens,
+                    "screens": part,
+                    "small": small,
                 });
-                scope.spawn(move || one(p, prog, name, &ask.to_string()))
-            })
-            .collect();
+                // Each process writes what it says in a file of its own.
+                let log = match n {
+                    0 => name.to_owned(),
+                    n => format!("{name} {}", n + 1),
+                };
+                let ran = scope.spawn(move || one(p, p.root(), prog, &log, &ask.to_string()));
+                asked.push((part.len(), ran));
+            }
+        }
         let mut out = vec![];
-        for a in asked {
+        for (screens, a) in asked {
             let pages = a.join().map_err(|_| "the drawing stopped".to_owned())??;
-            if pages.len() != want.len() {
+            if pages.iter().filter(|p| !p.also).count() != screens {
                 return Err("the app did not draw every screen".into());
             }
             out.extend(pages);
@@ -795,11 +941,29 @@ fn draw(p: &Project, prog: &Path, want: &[&&Screen]) -> std::result::Result<Vec<
     })
 }
 
-/// The longest the app may take to draw what an edit reaches.
+/// The longest the app may go without saying anything. A screen takes it about a
+/// second, and a question has as many screens as an edit reaches, on a machine
+/// as busy as it is: the whole drawing has no limit of its own.
 const LONGEST: std::time::Duration = std::time::Duration::from_secs(120);
 
+/// Wait until `heard` is closed. `true` when it was silent for `longest` first.
+fn stalled(heard: &std::sync::mpsc::Receiver<()>, longest: std::time::Duration) -> bool {
+    loop {
+        match heard.recv_timeout(longest) {
+            Ok(()) => {}
+            Err(e) => return e == std::sync::mpsc::RecvTimeoutError::Timeout,
+        }
+    }
+}
+
 /// One question to the app, and its pages.
-fn one(p: &Project, prog: &Path, name: &str, ask: &str) -> std::result::Result<Vec<Page>, String> {
+pub(crate) fn one(
+    p: &Project,
+    source: &Path,
+    prog: &Path,
+    name: &str,
+    ask: &str,
+) -> std::result::Result<Vec<Page>, String> {
     let log = run_dir(p).join(format!("drawn-{}.log", crate::art::slug(name)));
     let gone = |e: std::io::Error| format!("Studio's app could not be started: {e}");
     let mut c = Command::new(prog);
@@ -810,7 +974,7 @@ fn one(p: &Project, prog: &Path, name: &str, ask: &str) -> std::result::Result<V
         // It shows nothing: with no display it cannot, whatever it is.
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .current_dir(p.root())
+        .current_dir(source)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(std::fs::File::create(&log).map_err(gone)?)
@@ -826,8 +990,7 @@ fn one(p: &Project, prog: &Path, name: &str, ask: &str) -> std::result::Result<V
     let late = {
         let child = child.clone();
         std::thread::spawn(move || {
-            let late =
-                waits.recv_timeout(LONGEST) == Err(std::sync::mpsc::RecvTimeoutError::Timeout);
+            let late = stalled(&waits, LONGEST);
             if late && let Ok(mut c) = child.lock() {
                 let _ = c.kill();
             }
@@ -841,6 +1004,7 @@ fn one(p: &Project, prog: &Path, name: &str, ask: &str) -> std::result::Result<V
             .lines()
             .map_while(std::result::Result::ok)
         {
+            let _ = done.send(());
             let Ok(v) = serde_json::from_str::<serde_json::Value>(&l) else {
                 continue;
             };
@@ -983,6 +1147,15 @@ pub(crate) fn before(p: &Project, changed: &Files, words: Option<&str>) -> Resul
             Err(_) => every(),
         }
     };
+    // A screen of yours the change takes away is not compared, so it is not
+    // drawn before it either: both drawings are of the same screens.
+    // Its address is where it is used; its own file is its component's.
+    let goes = |s: &Screen| {
+        let own = tree.find(&s.address).ok().and_then(|e| tree.comp_of(e));
+        let file = own.map(|c| p.ui_rel(&tree.comps[c].file));
+        s.yours && file.is_some_and(|f| changed.get(&f).is_some_and(|(_, a)| a.is_none()))
+    };
+    let reach: Vec<&Screen> = reach.into_iter().filter(|s| !goes(s)).collect();
     if reach.is_empty() {
         return Ok(None);
     }
@@ -1102,6 +1275,25 @@ impl Before {
         (!unseen.is_empty()).then(|| format!("{what} there does not show with the sample data"))
     }
 
+    /// The warnings the edit, now in the files, pushed out of sight.
+    pub(crate) fn pushed(
+        &self,
+        p: &Project,
+        harm: &Harm,
+    ) -> std::result::Result<Option<crate::unseen::Sight>, String> {
+        let was = self.pages.as_ref().map_err(Clone::clone)?;
+        let now = Tree::load(p).and_then(|t| screens::list(p, &t));
+        let now = now.map_err(|e| e.0)?;
+        let still: Vec<&Screen> = now.iter().filter(|s| self.ids.contains(&s.id)).collect();
+        let is = pages(p, &still)?;
+        let covered = (harm.lost.iter())
+            .flat_map(|l| {
+                (l.in_look.iter()).map(move |(look, n)| (&*l.screen, &**look, &*l.text, *n))
+            })
+            .collect();
+        crate::unseen::compare(p, &self.tree, &self.all, (was, &is), &covered)
+    }
+
     /// What the edit, now in the files, took out of sight.
     pub(crate) fn harm(&self, p: &Project, how: &Between) -> Harm {
         let unseen = |e: &str| Harm {
@@ -1141,6 +1333,44 @@ impl Before {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One that goes on answering is waited for, however long the whole of it
+    /// takes; one that falls silent is not.
+    #[test]
+    fn an_app_that_goes_on_drawing_is_not_stopped() {
+        let longest = std::time::Duration::from_millis(400);
+        let (said, heard) = std::sync::mpsc::channel();
+        let app = std::thread::spawn(move || {
+            for _ in 0..10 {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                let _ = said.send(());
+            }
+        });
+        assert!(!stalled(&heard, longest), "stopped while it was drawing");
+        app.join().unwrap();
+        let (_silent, heard) = std::sync::mpsc::channel();
+        assert!(stalled(&heard, longest), "a silent one is waited for");
+    }
+
+    #[test]
+    fn old_app_always_draws_one_batch_per_design() {
+        let old = "fn draw() {}";
+        let current = "fn fresh() {}";
+        let count = |app: &str, gib: u64| batches(app, Some(gib << 20));
+        assert_eq!(count(old, 8), count(old, 30));
+        assert_eq!(count(current, 30), 20);
+    }
+
+    #[test]
+    fn more_memory_draws_with_more_processes() {
+        let gib = |n: u64| Some(n << 20);
+        assert_eq!(processes(gib(64)), 20);
+        assert_eq!(processes(gib(20)), 20);
+        assert_eq!(processes(gib(20).map(|k| k - 1)), 10);
+        assert_eq!(processes(gib(10)), 10);
+        assert_eq!(processes(gib(10).map(|k| k - 1)), 5);
+        assert_eq!(processes(None), 5);
+    }
 
     #[test]
     fn a_screen_counts_as_drawn_only_with_every_design() {
@@ -1229,6 +1459,142 @@ mod tests {
             assert!(!spoiled(&over(3), &over(3)), "{words}");
             assert!(spoiled(&over(3), &over(5)), "{words}");
         }
+    }
+
+    const SCREENS: usize = 8;
+    /// Edits of this number and up take a text out of sight.
+    const HARMFUL: usize = 6;
+
+    /// A project that is a plain folder, enough for `compare`.
+    fn bare() -> Tree {
+        let root = std::env::temp_dir().join(format!("studio-row-{}", std::process::id()));
+        let manifest = include_str!("../../../studio-base.toml");
+        let ui = crate::zones::Manifest::parse(manifest.as_bytes())
+            .unwrap()
+            .ui;
+        std::fs::create_dir_all(root.join(&ui.dir)).unwrap();
+        std::fs::write(root.join("studio-base.toml"), manifest).unwrap();
+        std::fs::write(
+            root.join(&ui.dir).join(&ui.entry),
+            "export component AppWindow inherits Window {}\n",
+        )
+        .unwrap();
+        let t = Tree::load(&Project::open(&root).unwrap()).unwrap();
+        let _ = std::fs::remove_dir_all(root);
+        t
+    }
+
+    fn screen(n: usize) -> Screen {
+        serde_json::from_value(
+            json!({"id": format!("s{n}"), "title": format!("Screen {n}"),
+            "kind": "main", "route": "", "address": "a", "needs": []}),
+        )
+        .unwrap()
+    }
+
+    /// The screens an edit reaches, and the one a harmful edit harms.
+    fn reach(edit: usize) -> (Vec<usize>, usize) {
+        let target = (edit * 5 + 1) % SCREENS;
+        let mut on: Vec<usize> = (0..SCREENS)
+            .filter(|s| *s == target || (s + edit).is_multiple_of(edit % 4 + 2))
+            .collect();
+        on.sort_unstable();
+        (on, target)
+    }
+
+    /// An app that, like Studio's, draws a screen by what it drew before it in
+    /// the same question: each screen drawn earlier moves a text a little
+    /// further out of its box. A harmful edit takes its own text of its screen
+    /// further out than any such move.
+    fn modelled(
+        done: &BTreeSet<usize>,
+        want: &[&&Screen],
+    ) -> std::result::Result<Vec<Page>, String> {
+        let mut out = vec![];
+        for (before, s) in want.iter().enumerate() {
+            let n: usize = s.id[1..].parse().unwrap();
+            let texts: Vec<Text> = (HARMFUL..HARMFUL * 2)
+                .filter(|&e| reach(e).1 == n)
+                .map(|e| Text {
+                    text: format!("Open to heir {e}"),
+                    whole: if done.contains(&e) {
+                        0.0
+                    } else {
+                        1.0 - 0.05 * before as f32
+                    },
+                    boxed: 1.0,
+                    ..Text::default()
+                })
+                .collect();
+            for look in LOOKS {
+                out.push(Page {
+                    id: s.id.clone(),
+                    look: look.0.into(),
+                    texts: texts.clone(),
+                    ..Page::default()
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Two edits and the undo of the second, two hundred times over one set of
+    /// kept drawings: a harmless one is never asked about, a harmful one always.
+    #[test]
+    fn a_random_row_of_edits_asks_only_for_harm() {
+        let tree = bare();
+        let all: Vec<Screen> = (0..SCREENS).map(screen).collect();
+        let dir = std::env::temp_dir().join(format!("studio-row-kept-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let drawn = |done: &BTreeSet<usize>, on: &[usize]| {
+            let state: String = done.iter().map(|e| format!("e{e}-")).collect();
+            let on: Vec<&Screen> = on.iter().map(|&s| &all[s]).collect();
+            kept(&dir, &format!("s-{state}"), &on, |w| modelled(done, w)).unwrap()
+        };
+        // Made one edit, or taken back: what was asked about.
+        let step = |from: &BTreeSet<usize>, to: &BTreeSet<usize>, edit: usize| {
+            let (on, _) = reach(edit);
+            let how = Between {
+                moved: &|a| Some(a.to_owned()),
+                gone: &|_| false,
+                missing: true,
+                every: true,
+            };
+            let was = drawn(from, &on);
+            !compare(&tree, &all, &was, &drawn(to, &on), &how).none()
+        };
+        let mut seed = 1225_u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) as usize % (HARMFUL * 2)
+        };
+        let mut wrong = vec![];
+        let mut harmful = 0;
+        for pair in 0..200 {
+            let a = next();
+            let b = std::iter::repeat_with(&mut next).find(|b| *b != a).unwrap();
+            let none = BTreeSet::new();
+            let one = BTreeSet::from([a]);
+            let two = BTreeSet::from([a, b]);
+            for (what, from, to, edit, harms) in [
+                ("first", &none, &one, a, a >= HARMFUL),
+                ("second", &one, &two, b, b >= HARMFUL),
+                ("undo", &two, &one, b, false),
+            ] {
+                harmful += usize::from(harms);
+                if step(from, to, edit) != harms {
+                    wrong.push(format!("pair {pair} ({a}, {b}), {what}: harms {harms}"));
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(harmful > 100, "{harmful}");
+        assert!(
+            wrong.is_empty(),
+            "{} of 600 judged wrong: {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(5)]
+        );
     }
 
     /// Words of another size with something new over them: which letter is under

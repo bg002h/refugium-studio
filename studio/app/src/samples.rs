@@ -5,7 +5,8 @@
 use mr_gui::shell;
 use mr_gui::ui::{
     ActionBridge, AppWindow, BalanceBridge, CreateBridge, HelpBridge, KitsBridge, NodeBridge,
-    OverviewBridge, RestoreBridge, Route, SaveLoadBridge, SendBridge, ShellBridge, YourScreens,
+    OverviewBridge, PolicyBridge, RestoreBridge, Route, SaveLoadBridge, SendBridge, ShellBridge,
+    YourScreens,
 };
 use slint::ComponentHandle;
 
@@ -30,6 +31,7 @@ fn multi_read(
                 h_text.push(ch);
             }
             wallets.push(GridWallet {
+                descriptor: String::new(),
                 k,
                 e,
                 s: 0,
@@ -40,8 +42,10 @@ fn multi_read(
                     .iter()
                     .filter(|f| f.0 == k && f.1 == e)
                     .map(|f| GridCoin {
+                        before: None,
                         sats: f.2,
                         confirmations: 10,
+                        time: None,
                         txid: format!("{:064x}", k * 10 + e as usize),
                         vout: 0,
                     })
@@ -63,6 +67,7 @@ fn multi_read(
         set_id: "2137a84b584e5429".to_owned(),
         // Every coin of the sample is in `wallets`.
         complete: true,
+        roles_known: true,
     }
 }
 
@@ -298,6 +303,57 @@ fn leave_yours(app: &AppWindow) {
     y.set_back_6("".into());
     y.set_back_7("".into());
     y.set_back_8("".into());
+}
+
+/// What a screen shows also depends on where one was before: the app keeps a
+/// Create setup, an open profile and the like. These are the screens the
+/// drawing check also comes to a screen from, each with words that show only
+/// so, and they are drawn before it, in this order.
+const EARLIER: [(&str, &[&str]); 10] = [
+    // The plates of a Build my own setup's people, after a preset was chosen.
+    ("create-setup/own-step-2", &["create-setup/step-2"]),
+    // A preset's Seeds step while Build my own has a refuge with no path.
+    (
+        "create-setup/step-3",
+        &["create-setup/step-2", "create-setup/own-step-2"],
+    ),
+    // Build my own's Refuges step for the people of a preset.
+    ("create-setup/own-step-3", &["create-setup/step-3"]),
+    (
+        "create-setup/step-4",
+        &[
+            "create-setup/step-2",
+            "create-setup/own-step-2",
+            "create-setup/step-3",
+            "create-setup/own-step-3",
+        ],
+    ),
+    // Build my own's Seeds step with seeds to show.
+    ("create-setup/own-step-4", &["create-setup/step-2"]),
+    // The Mint step of a setup with several refuges.
+    (
+        "create-setup/own-step-5",
+        &[
+            "create-setup/step-2",
+            "create-setup/own-step-2",
+            "create-setup/step-3",
+            "create-setup/own-step-3",
+            "create-setup/step-4",
+            "create-setup/own-step-4",
+        ],
+    ),
+    // The overview with work in Create that is not saved.
+    ("create-setup/overview-page", &["create-setup/own-step-6-c"]),
+    // The rail beside a page, once a profile is open.
+    ("rail-settings", &["rail-signers"]),
+    ("finding-your-way", &["rail-kits"]),
+    // Move forward over the wallet's timeline.
+    ("round-move-forward", &["wallet"]),
+];
+
+/// The screens a screen is also drawn after.
+pub fn earlier(id: &str) -> &'static [&'static str] {
+    (EARLIER.iter()).find(|e| e.0 == id).map_or(&[], |e| e.1)
 }
 
 /// Close every dialog, then go to a route with sample data, or show a screen of
@@ -557,6 +613,11 @@ fn sample_words(app: &AppWindow, needs: &[Need]) {
         .collect();
         b.set_picker_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
     }
+    if on("PolicyBridge", "save-open") {
+        let policy = app.global::<PolicyBridge>();
+        policy.set_save_field_label(refugium_view::create::SAVE_FIELD_LABEL.into());
+        policy.set_save_path("/home/you/2137a84b584e5429-r1e1s0.json".into());
+    }
     if on("KitsBridge", "save-open") {
         let k = app.global::<KitsBridge>();
         k.set_save_field_label(refugium_view::create::SAVE_FIELD_LABEL.into());
@@ -622,6 +683,7 @@ fn close_all(app: &AppWindow) {
         ("SendBridge", "save-open"),
         ("ActionBridge", "save-open"),
         ("KitsBridge", "save-open"),
+        ("PolicyBridge", "save-open"),
     ] {
         set(app, g, p, "false");
     }
@@ -678,6 +740,7 @@ fn set(app: &AppWindow, g: &str, p: &str, v: &str) -> Option<()> {
         ("SendBridge", "save-open") => app.global::<SendBridge>().set_save_open(on),
         ("ActionBridge", "save-open") => app.global::<ActionBridge>().set_save_open(on),
         ("KitsBridge", "save-open") => app.global::<KitsBridge>().set_save_open(on),
+        ("PolicyBridge", "save-open") => app.global::<PolicyBridge>().set_save_open(on),
         _ => return None,
     }
     Some(())

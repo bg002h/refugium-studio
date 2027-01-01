@@ -1,10 +1,13 @@
 """Helpers shared by the library build scripts. Needs: resvg, rsvg-convert, magick."""
 import json, os, re, subprocess, hashlib, shutil, html
 from pathlib import Path
+import os as _env
+LIB_CACHE = Path(_env.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "refugium-studio/library"
+LIB_CACHE.mkdir(parents=True, exist_ok=True)
 
 LIB = Path(__file__).resolve().parent.parent
-RESVG = os.environ.get("RESVG", "/scratch/cache/studio-lib-tools/r/bin/resvg")
-SRC = Path(os.environ.get("STUDIO_LIB_SRC", "/scratch/cache/studio-lib/src"))
+RESVG = os.environ.get("RESVG", "resvg")
+SRC = Path(os.environ.get("STUDIO_LIB_SRC", str(LIB_CACHE / "src")))
 REPO = LIB.parent.parent
 sys_path = str(Path(__file__).parent)
 import sys
@@ -23,7 +26,7 @@ def trim_viewbox(svg_text, pad=0.01, tmp="/tmp/_trim"):
     """Return svg text with viewBox/width/height cropped to the painted area."""
     vb = svg_size(svg_text)
     scale = max(1.0, 1600.0 / max(vb[2], vb[3]))
-    d = Path(os.environ.get("TMPDIR_LIB", "/scratch/cache/studio-lib-tools/tmp")); d.mkdir(parents=True, exist_ok=True)
+    d = Path(os.environ.get("TMPDIR_LIB", str(LIB_CACHE / "tmp"))); d.mkdir(parents=True, exist_ok=True)
     meas = re.sub(r'(<svg[^>]*?)\s(width|height)="[^"]*"', r"\1", svg_text, count=2)
     meas = re.sub(r'(<svg[^>]*?)\s(width|height)="[^"]*"', r"\1", meas, count=2)
     p = d / "trim.svg"; p.write_text(meas)
@@ -61,7 +64,7 @@ def drop_background(svg_text):
     return svg_text
 
 def png_hash(svgfile):
-    out = Path("/scratch/cache/studio-lib-tools/tmp/h.png")
+    out = Path(str(LIB_CACHE / "tmp/h.png"))
     subprocess.run([RESVG, "-w", "256", str(svgfile), str(out)], check=True, capture_output=True)
     return hashlib.sha256(out.read_bytes()).hexdigest()
 
@@ -95,7 +98,7 @@ def make_thumb(file, id):
 def svg_art(src_text, dest, *, texttopath=True, bg=False, crop=True):
     s = src_text
     if texttopath and "<text" in s:
-        tmp = Path("/scratch/cache/studio-lib-tools/tmp/t.svg"); tmp.parent.mkdir(exist_ok=True, parents=True)
+        tmp = Path(str(LIB_CACHE / "tmp/t.svg")); tmp.parent.mkdir(exist_ok=True, parents=True)
         tmp.write_text(s); out = tmp.with_name("t2.svg")
         svg_text_to_path.main(str(tmp), str(out)); s = out.read_text()
     if not bg: s = drop_background(s)

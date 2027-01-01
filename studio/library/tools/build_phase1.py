@@ -2,6 +2,9 @@
 """Phase 1: art that is already in the repo or on disk (marks, diagrams, key-status, wallpapers, logo)."""
 import subprocess, sys
 from pathlib import Path
+import os as _env
+LIB_CACHE = Path(_env.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "refugium-studio/library"
+LIB_CACHE.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(Path(__file__).parent))
 from libtools import *
 
@@ -46,7 +49,7 @@ for f, n in KS:
 # full logo: luminance to alpha, cropped (same fade the wallpaper script uses)
 logo = LIB / "art/marks/full-logo.png"; logo.parent.mkdir(parents=True, exist_ok=True)
 L = REPO / "crates/mr-gui/ui/img/logo.png"
-T = Path("/scratch/cache/studio-lib-tools/tmp"); T.mkdir(parents=True, exist_ok=True)
+T = Path(str(LIB_CACHE / "tmp")); T.mkdir(parents=True, exist_ok=True)
 # M: white where the dark ground reaches in from the border (the interior of the shield is not reached)
 subprocess.run(["magick", str(L), "-fuzz", "22%", "-fill", "#ff00ff", "-draw", "color 0,0 floodfill", "-draw", "color 1253,0 floodfill",
                 "-draw", "color 0,1253 floodfill", "-draw", "color 1253,1253 floodfill", "-fuzz", "0", "-fill", "black", "+opaque", "#ff00ff",

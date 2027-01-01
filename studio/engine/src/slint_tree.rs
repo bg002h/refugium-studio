@@ -210,7 +210,9 @@ impl Tree {
             {
                 if imp.ends_with(".slint") && !imp.starts_with('@') {
                     let to = join_rel(&f, imp);
-                    if p.has(&p.ui_rel(&to)) {
+                    // A file the edit makes new stands only in `over`.
+                    let rel = p.ui_rel(&to);
+                    if over.contains_key(&rel) || p.has(&rel) {
                         todo.push(to);
                     }
                 }

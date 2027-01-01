@@ -341,6 +341,13 @@ pub fn here(
     if !on_yours {
         return op(p, &Here::default());
     }
+    // Both writes are one turn: what is taken back or made one step below is
+    // this edit's own.
+    let _l = if p.is_judging() {
+        None
+    } else {
+        Some(journal::lock(p)?)
+    };
     let mut over = BTreeMap::new();
     let mut h = Here::default();
     let mut label = String::new();
@@ -454,6 +461,20 @@ pub fn here(
         });
     }
     Ok(o)
+}
+
+/// Whether an edit of `aim` made through `chain` would first give a screen of
+/// yours a copy of a piece (see [`here`]).
+pub fn would_copy(p: &Project, chain: &[String], aim: Aim<'_>) -> bool {
+    let Ok(t) = Tree::load(p) else { return false };
+    let on_yours = chain.iter().any(|a| {
+        t.find(a).is_ok_and(|e| {
+            t.base.yours_screen(&t.elems[e].file)
+                || t.comp_of(e)
+                    .is_some_and(|c| t.base.yours_screen(&t.comps[c].file))
+        })
+    });
+    on_yours && target(&t, aim, &Here::default()).is_ok_and(|(f, _)| !t.base.yours_screen(&f))
 }
 
 /// Change words from the part panel. The part the holder selected stays

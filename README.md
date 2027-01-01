@@ -1,7 +1,17 @@
 # Refugium Studio
 
-**Warning: alpha software. It has not been audited. Do not use it with real
-funds or real seeds. Use test seeds and signet only.**
+> [!CAUTION]
+> **Do not use Refugium Studio or the wallet it shows. You can lose all your bitcoin.**
+>
+> This is unfinished alpha software. It has not been audited, it has known, unfixed defects, some of them in how it handles secrets, and more that
+> nobody has found yet. File and card formats change without notice, and a backup made today may be unreadable tomorrow. There is no
+> support and no promise that anything works.
+>
+> - Never enter a real seed phrase, private key or passphrase.
+> - Never send real bitcoin to an address it shows.
+> - Test seeds on signet or testnet only.
+>
+> The source is public so that it can be read, not so that it can be used. If you are looking for a wallet, please choose another one.
 
 > **Not version 1 yet.** This software has not reached v1 and has not been
 > formally released. Every version published so far is an early build, including
@@ -10,60 +20,40 @@ funds or real seeds. Use test seeds and signet only.**
 > and may not read what an earlier one made. Nor is it guaranteed that the
 > software and its downloads stay available.
 
-Refugium Studio is a design tool for the Refugium wallet. It shows the wallet's
-window with made-up sample data, and a second window beside it in which you
-change what you see. Every change is made in real source, in a project of its
-own. It is based on Refugium.
+Studio shows the wallet with sample data. A second window lets you edit a screen, compare it with the original and save the changes in a project. See the [Studio guide](studio/README.md) for commands, screenshots and work orders.
 
-## What builds today
+## Start on Linux
 
-This repository is a snapshot of work done elsewhere. The engine and the window
-build on their own; using them needs the wallet's source.
+Use a desktop with X11 or XWayland, Git, Bash, Python 3.11 or later, rustup, pkg-config and the Fontconfig development files (`libfontconfig1-dev` on Ubuntu). Allow about 8 GB of memory for Studio, 24 GB to compile a changed wallet and at least 20 GB of free disk for builds and tests. Separate builds can use considerably more.
 
-- The engine (`studio/engine`, the `mr-studio` command) and the Studio window
-  (`studio/window`) build:
+```sh
+git clone https://github.com/bg002h/refugium-studio
+cd refugium-studio
+scripts/studio.sh
+```
 
-      cd studio
-      cargo build --locked
+The first launch downloads the wallet commit in `wallet.pin` and builds Studio. To list screens from a terminal, run `scripts/studio.sh cli --project demo screens`. The hidden-display tools use the wallet's Nix flake.
 
-  `rust-toolchain.toml` pins Rust 1.92.0.
-- Without the wallet's source the window does not open: it prints that the
-  folder "is not a copy of the wallet source" and stops.
-- The preview app (`studio/app`) is not a member of the workspace here. It
-  needs crates of the Refugium wallet.
-- Many tests need the wallet's source and fail without it.
+## Where your edits live
 
-The files under `crates/mr-gui-ui/ui` and `design/assets` are copies from the
-Refugium wallet; the window's build needs them.
+Studio keeps a combined source repository, projects and builds in `~/.local/share/refugium-studio/{source,projects,builds}`. The source repository holds the saved history for every project. Keep it with your projects. Do not edit it or remove it when clearing build output. Use the older Studio and its original folders for old projects. This checkout starts with fresh folders.
 
-Running the window, building the preview app and running those tests need the
-source of the Refugium wallet (<https://github.com/bg002h/refugium-wallet>),
-which in turn needs a repository that is not public, so outsiders cannot do
-that today.
+Compiled files and the hidden display use `~/.cache/refugium-studio/{target,xvfb}`. Studio respects `XDG_DATA_HOME` and `XDG_CACHE_HOME`. Set absolute paths in `STUDIO_SOURCE`, `STUDIO_PROJECTS`, `STUDIO_BUILDS`, `STUDIO_TARGET` or `STUDIO_XVFB_DIR` to choose individual directories.
 
-`studio/README.md` describes Studio as it is used inside the wallet's source
-tree. The `scripts/` it names are not part of this repository.
+## Work on Studio
+
+Edit this checkout. On launch, `scripts/studio-source.sh` lays Studio over the pinned wallet in a repository with no remote. It reuses the downloaded commit on subsequent starts. If the combined source has local edits, preserve them elsewhere before refreshing. Studio keeps the wallet's own zone check and checks for conflicting paths and different Miniscript revisions.
+
+Run `scripts/studio-test.sh` with cargo-nextest installed. It accepts nextest options, for example `-E 'not binary(=drawn)'`. Tests use the disposable `.source/` repository and `.test-target/` folder. The preview app is a workspace member. Use `SLINT_LIVE_PREVIEW=1` for workspace builds and Clippy.
+
+To try the latest wallet without changing the pin, run `scripts/studio-source.sh --pin newest --dry-run`. To update it, start with a clean checkout and use `scripts/studio-source.sh --pin newest` or give a full commit on the wallet's main branch. Review the screen manifest changes, `wallet.pin` and `studio/Cargo.lock`. Run the tests, try a project and check the wallet build before proposing the update.
 
 ## Licence
 
-`MIT OR Apache-2.0 OR Unlicense`, at your choice. See `LICENSE-MIT`,
-`LICENSE-APACHE` and `UNLICENSE`.
+`MIT OR Apache-2.0 OR Unlicense`, at your choice. See `LICENSE-MIT`, `LICENSE-APACHE` and `UNLICENSE`.
 
-Some parts are under other terms:
-
-- `third_party/accesskit_atspi_common` is a modified copy of a crate from the
-  AccessKit project, under `MIT OR Apache-2.0`. It contains code derived from
-  Chromium, under the licence in its `LICENSE.chromium`. See the licence files
-  in that folder.
-- The files copied from the wallet (`crates/mr-gui-ui/ui`, `design/assets`)
-  carry the wallet's licence, `MIT OR Unlicense`, except the fonts.
-- The fonts in `crates/mr-gui-ui/ui/fonts` are under the SIL Open Font License
-  1.1; their licence texts are beside them.
-
-Dependencies that Cargo downloads have their own licences. A built program
-contains Slint, which has its own terms: GPL-3.0 or Slint's licences.
+The wallet and its assets come from the pinned repository and retain their own licences. Consult the licence files beside the fonts and third-party code there. Cargo dependencies have their own licences. A built program contains Slint, which has its own terms, including GPL-3.0 and Slint's licences.
 
 ## Name and shield
 
-You may say that your work is "based on Refugium". A fork uses its own name,
-not Refugium's name or shield.
+You may say that your work is "based on Refugium". A fork uses its own name, not Refugium's name or shield.

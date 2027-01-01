@@ -18,6 +18,7 @@ pub struct Flag {
     pub text: String,
 }
 
+/// A holder's remark on an element or a screen.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Note {
     pub address: String,
@@ -157,15 +158,15 @@ impl From<&str> for Shown {
 }
 
 /// A value as written, and the uses of components it is seen through.
-struct Val {
-    e: usize,
-    src: String,
-    node: Option<i_slint_compiler::parser::SyntaxNode>,
-    env: Vec<usize>,
+pub(crate) struct Val {
+    pub(crate) e: usize,
+    pub(crate) src: String,
+    pub(crate) node: Option<i_slint_compiler::parser::SyntaxNode>,
+    pub(crate) env: Vec<usize>,
 }
 
 /// The value an element has for `name`: its own, or its component's.
-fn value(t: &Tree, mut e: usize, name: &str, env: &[usize]) -> Option<Val> {
+pub(crate) fn value(t: &Tree, mut e: usize, name: &str, env: &[usize]) -> Option<Val> {
     let mut env = env.to_vec();
     for _ in 0..12 {
         let el = &t.elems[e];
@@ -510,7 +511,7 @@ pub fn seen(t: &Tree, s: &Shown) -> Option<String> {
 }
 
 /// Something to press with one text on it.
-fn button(t: &Tree, e: usize) -> bool {
+pub(crate) fn button(t: &Tree, e: usize) -> bool {
     clicks(t, e) && {
         let mut i = Inside::default();
         walk(t, e, &[], &[], &mut i);

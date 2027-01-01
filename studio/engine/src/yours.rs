@@ -59,7 +59,7 @@ pub const ORIGINAL: &str = "This is one of the Original screens: change its word
 pub const OWN_COPY: &str = "Original screens use this piece too. A change made here gives this screen a copy of the piece of its own, so the original screens stay as they are";
 /// Where a new look shows, for a part on a screen of yours whose look other screens share.
 pub const OWN_LOOK: &str = "Original screens share this look. On a screen of yours only this screen changes: Studio gives this part a copy of its own, and the original screens stay as they are.";
-/// The same, on an original screen: there is no "here only" there (fix r1 N1).
+/// The same, on an original screen: there is no "here only" there.
 pub const ONE_LOOK: &str = "On an original screen a shared look can only change everywhere it is used. To change it on one screen only, make a copy of the screen (Make a copy to change its parts) and change it there.";
 const NEW_INTRO: &str = "Say here what this screen is for.";
 
@@ -92,6 +92,7 @@ pub fn names_in(base: &Manifest, name: &str) -> Result<Names> {
 /// file is in [`FOLDER`]; a project's own folder is [`names_in`]'s.
 pub fn names(name: &str) -> Result<Names> {
     let label = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    crate::secrets::keep(name)?;
     if label.is_empty() {
         return err("Type a name for the screen first.");
     }
@@ -1068,6 +1069,7 @@ pub fn promote_screen(p: &Project, id: &str) -> Result<Outcome> {
     if !p.ui(&back).exists() {
         c.text.insert(p.ui_rel(&back), back_slint(&t.base));
     }
+    c.promotion = true;
     let mut o = ops::commit(p, c)?;
     o.address = None;
     o.last = Some(PROMOTED);
@@ -1106,6 +1108,7 @@ pub fn rename_screen(p: &Project, route: &str, name: &str) -> Result<Outcome> {
         format!("{}#{}", n.file, n.comp),
     );
     c.retitle = Some((old.file.clone(), old.label.clone(), n.label.clone()));
+    c.screen_id = Some((old.route.clone(), Some(n.route.clone())));
     if registered(&t, &old.route) {
         return rename_in_registry(p, &t, &old, &n, c);
     }
@@ -1274,6 +1277,7 @@ pub fn delete_screen(p: &Project, route: &str) -> Result<Outcome> {
     let (s, n) = find_yours(p, &t, route)?;
     let s_address = s.address.clone();
     let mut c = Change::new(format!("Deleted the screen “{}”", n.label), String::new());
+    c.screen_id = Some((n.route.clone(), None));
     let wired = wired_to(p, &t, &n.route)?;
     let mut said = vec![];
     let mut per_file: std::collections::BTreeMap<String, Vec<(Range<usize>, String)>> =

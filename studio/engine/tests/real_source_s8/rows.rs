@@ -20,8 +20,8 @@ fn open_said(src: &Path, name: &str) -> std::result::Result<Option<String>, Stri
 
 /// Git takes an ignored file away without a word when a merge brings one of its name.
 #[test]
-fn r8_an_ignored_file_in_the_way_stops_the_merge_in() {
-    let src = s8_source("r8-way");
+fn regression_an_ignored_file_in_the_way_stops_the_merge_in() {
+    let src = s8_source("regression-way");
     for name in ["fresh", "edited", "folder", "same"] {
         let p = made(&src, name);
         if name == "edited" {
@@ -77,8 +77,8 @@ fn r8_an_ignored_file_in_the_way_stops_the_merge_in() {
 /// not track and does not ignore, one in a folder the source turns into a file,
 /// and one in a folder the source renamed.
 #[test]
-fn r8_a_file_of_the_holders_is_never_taken_by_a_merge_in() {
-    let src = s8_source("r8-hold");
+fn regression_a_file_of_the_holders_is_never_taken_by_a_merge_in() {
+    let src = s8_source("regression-hold");
     let gone = "crates/notes/a.txt";
     let (old_a, old_b) = ("crates/old/a.txt", "crates/old/b.txt");
     for f in [gone, old_a, old_b] {
@@ -153,8 +153,8 @@ fn r8_a_file_of_the_holders_is_never_taken_by_a_merge_in() {
 
 /// A load that writes over or removes a file git ignores says which.
 #[test]
-fn r8_load_names_an_ignored_file_it_takes() {
-    let p = s7_project("r8-load-ignored");
+fn regression_load_names_an_ignored_file_it_takes() {
+    let p = s7_project("regression-load-ignored");
     std::fs::write(p.path(NEW_RS), "// v1\n").unwrap();
     ran(&p, &["save", "v1"]);
     std::fs::remove_file(p.path(NEW_RS)).unwrap();
@@ -193,8 +193,8 @@ fn r8_load_names_an_ignored_file_it_takes() {
 
 /// Pictures of every type the art library takes go into a version.
 #[test]
-fn r8_an_ignored_picture_is_found_and_saved() {
-    let p = s7_project("r8-pictures");
+fn regression_an_ignored_picture_is_found_and_saved() {
+    let p = s7_project("regression-pictures");
     std::fs::write(
         p.path(".git/info/exclude"),
         "/studio/\n*.jpg\n*.jpeg\n*.PNG\n",
@@ -215,12 +215,12 @@ fn r8_an_ignored_picture_is_found_and_saved() {
 
 /// The checkout a project was last opened from is gone.
 #[test]
-fn r8_the_pictures_link_is_made_anew() {
-    let src = s8_source("r8-mine");
+fn regression_the_pictures_link_is_made_anew() {
+    let src = s8_source("regression-mine");
     let p = made(&src, "a");
     let mine = p.path("studio/library/mine");
     std::fs::remove_file(&mine).unwrap();
-    let gone = s8_outside("r8-mine").join("wt/studio/library/mine");
+    let gone = s8_outside("regression-mine").join("wt/studio/library/mine");
     std::os::unix::fs::symlink(gone, &mine).unwrap();
     let (id, _) = slint_words(&p, S8_START, false);
     ran(&p, &["text", &id, "Mine here"]);
@@ -236,7 +236,7 @@ fn r8_the_pictures_link_is_made_anew() {
     assert_eq!(open_said(&src, "a"), Ok(None));
     assert_eq!(mine.canonicalize().unwrap(), all);
     // A link of the holder's own stays.
-    let own = s8_outside("r8-mine").join("disk/pictures");
+    let own = s8_outside("regression-mine").join("disk/pictures");
     std::fs::remove_file(&mine).unwrap();
     std::os::unix::fs::symlink(&own, &mine).unwrap();
     assert_eq!(open_said(&src, "a"), Ok(None));
@@ -245,9 +245,9 @@ fn r8_the_pictures_link_is_made_anew() {
 
 /// `confirm` keeps no file mode, so Review does not ask for a reason.
 #[test]
-fn r8_review_of_a_mode_change_alone() {
+fn regression_review_of_a_mode_change_alone() {
     use std::os::unix::fs::PermissionsExt;
-    let p = s7_project("r8-mode");
+    let p = s7_project("regression-mode");
     let spaced = "crates/refugium-words/src/shell.rs";
     for f in [SAVE_LOAD, spaced, S8_START] {
         std::fs::set_permissions(p.path(f), std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -281,8 +281,8 @@ fn r8_review_of_a_mode_change_alone() {
 /// A merge-in that git gives up leaves an ignored file of the holder's there,
 /// also one that holds what the source has.
 #[test]
-fn r9_an_ignored_file_with_the_sources_bytes_stays_when_git_gives_up() {
-    let src = s8_source("r9-same");
+fn regression_an_ignored_file_with_the_sources_bytes_stays_when_git_gives_up() {
+    let src = s8_source("regression-same");
     let p = made(&src, "a");
     let (id, old) = slint_words(&p, S8_START, false);
     ran(&p, &["text", &id, "Mine here"]);
@@ -302,8 +302,8 @@ fn r9_an_ignored_file_with_the_sources_bytes_stays_when_git_gives_up() {
 
 /// A row leads to the part its own record names.
 #[test]
-fn r8_a_review_row_has_the_part_of_its_record() {
-    let src = s8_source("r8-part");
+fn regression_a_review_row_has_the_part_of_its_record() {
+    let src = s8_source("regression-part");
     s8_zones(
         &src,
         &[(S8_INTRO, "zone = \"warned\"\nkind = \"funds-words\"")],
@@ -332,16 +332,16 @@ fn r8_a_review_row_has_the_part_of_its_record() {
 /// A version that holds a link, or a change of permissions alone, is not the
 /// project as it is: what build prints can be followed to a build.
 #[test]
-fn r8_a_version_with_a_link_or_a_mode_can_be_built_in_the_end() {
+fn regression_a_version_with_a_link_or_a_mode_can_be_built_in_the_end() {
     use std::os::unix::fs::PermissionsExt;
     for kind in ["link", "mode", "both"] {
-        let p = s7_project(&format!("r8-old-{kind}"));
+        let p = s7_project(&format!("regression-old-{kind}"));
         let bytes = std::fs::read(p.path(SAVE_LOAD)).unwrap();
         if kind == "mode" {
             std::fs::set_permissions(p.path(SAVE_LOAD), std::fs::Permissions::from_mode(0o755))
                 .unwrap();
         } else {
-            let to = s8_outside(&format!("r8-old-{kind}")).join("it");
+            let to = s8_outside(&format!("regression-old-{kind}")).join("it");
             std::fs::write(&to, &bytes).unwrap();
             std::fs::remove_file(p.path(SAVE_LOAD)).unwrap();
             std::os::unix::fs::symlink(&to, p.path(SAVE_LOAD)).unwrap();
@@ -387,8 +387,8 @@ fn r8_a_version_with_a_link_or_a_mode_can_be_built_in_the_end() {
 
 /// Only a changed file that moved into the core gets an order, and only one.
 #[test]
-fn r8_one_order_for_each_file_that_moved() {
-    let src = s8_source("r8-orders");
+fn regression_one_order_for_each_file_that_moved() {
+    let src = s8_source("regression-orders");
     let p = made(&src, "a");
     let (id, _) = slint_words(&p, S8_START, false);
     ran(&p, &["text", &id, "Mine here"]);
@@ -409,13 +409,13 @@ fn r8_one_order_for_each_file_that_moved() {
 /// The two folders that `open` writes in besides the source: a link there
 /// stops it before the base moves, and a core order goes through none.
 #[test]
-fn r8_orders_and_the_library_are_not_written_through_a_link() {
-    let src = s8_source("r8-links");
+fn regression_orders_and_the_library_are_not_written_through_a_link() {
+    let src = s8_source("regression-links");
     let p = made(&src, "a");
     let (id, _) = slint_words(&p, S8_START, false);
     ran(&p, &["text", &id, "Mine here"]);
     s8_zones(&src, &[(S8_START, "zone = \"core\"")]);
-    let outside = s8_outside("r8-links");
+    let outside = s8_outside("regression-links");
     std::os::unix::fs::symlink(&outside, p.path("studio-exports")).unwrap();
     let was = s8_stands(&src, &p, "a");
     let text = s8_link_text("studio-exports", "the folder itself");
@@ -435,11 +435,11 @@ fn r8_orders_and_the_library_are_not_written_through_a_link() {
     assert!(!outside.join("library/mine").is_symlink());
 
     let p = core_project(
-        "r8-links-core",
+        "regression-links-core",
         "pub const P0_FIXTURE: &str = \"Fixture words of the core\";\n",
     );
     let core = found(&p, "Fixture words of the core", CORE_WORDS);
-    let outside = s8_outside("r8-links-core");
+    let outside = s8_outside("regression-links-core");
     std::fs::create_dir_all(p.path("studio-exports")).unwrap();
     std::os::unix::fs::symlink(&outside, p.path("studio-exports/core")).unwrap();
     let (code, out) = cli(&p, &["text", &core[0], "New words"]);

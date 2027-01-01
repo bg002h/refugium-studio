@@ -90,12 +90,19 @@ impl Drop for Index<'_> {
 /// Of the files git ignores in the source's folders, those the source can read.
 /// Editor and system leftovers are not among them.
 pub(crate) fn ignored_sources(index: &Index) -> Result<Vec<String>> {
+    ignored_in(index.p, |args| index.git(args))
+}
+
+pub(crate) fn ignored_in(
+    p: &Project,
+    git: impl FnOnce(&[&str]) -> Result<String>,
+) -> Result<Vec<String>> {
     // The pictures are those the art library takes, their endings in any case.
     const READ: [&str; 10] = [
         "rs", "slint", "toml", "svg", "png", "jpg", "jpeg", "ttf", "txt", "json",
     ];
-    let dirs = source_dirs(index.p);
-    let out = index.git(&on(
+    let dirs = source_dirs(p);
+    let out = git(&on(
         &["ls-files", "-o", "-i", "--exclude-standard", "-z"],
         &dirs,
     ))?;
@@ -165,6 +172,8 @@ fn space(p: &Project) -> String {
 
 /// A name that is also a file name.
 pub fn check_name(name: &str) -> Result<String> {
+    // The names of versions, builds and projects all come through here.
+    crate::secrets::keep(name)?;
     let n = name.trim();
     let ok = !n.is_empty()
         && n.len() <= 60
@@ -177,9 +186,9 @@ pub fn check_name(name: &str) -> Result<String> {
 
 pub(crate) const WHO: [&str; 4] = [
     "-c",
-    "user.name=bg002h",
+    "user.name=Refugium Studio",
     "-c",
-    "user.email=bg002h@users.noreply.github.com",
+    "user.email=studio@example.invalid",
 ];
 
 /// The commit the project has right now, as a version would hold it.
@@ -253,16 +262,26 @@ pub fn commit_of(p: &Project, name: &str) -> Result<String> {
 
 /// Files that differ between the project now and a version.
 pub(crate) fn differing(p: &Project, commit: &str) -> Result<BTreeSet<String>> {
-    let mut out = BTreeSet::new();
     let mut paths = source_dirs(p);
     paths.push(STUDIO_DIR.to_owned());
+    differing_in(p, commit, &paths)
+}
+
+/// Whether the source folders are as `commit` has them, whatever Studio's own
+/// records say.
+pub(crate) fn same_source(p: &Project, commit: &str) -> Result<bool> {
+    Ok(differing_in(p, commit, &source_dirs(p))?.is_empty())
+}
+
+fn differing_in(p: &Project, commit: &str, paths: &[String]) -> Result<BTreeSet<String>> {
+    let mut out = BTreeSet::new();
     let index = Index::scratch(p)?;
     let d = index.git(&on(
         &["diff", "--name-only", "-z", "--no-renames", commit],
-        &paths,
+        paths,
     ))?;
     out.extend(d.split('\0').filter(|s| !s.is_empty()).map(str::to_owned));
-    let mut u = index.git(&on(&["ls-files", "-o", "-z", "--exclude-standard"], &paths))?;
+    let mut u = index.git(&on(&["ls-files", "-o", "-z", "--exclude-standard"], paths))?;
     for f in ignored_sources(&index)? {
         u += &f;
         u.push('\0');
@@ -489,66 +508,75 @@ pub fn load(p: &Project, name: &str) -> Result<Outcome> {
     // The reasons that stand before the load: one the version brings along says
     // nothing of this project as it is.
     let given = crate::overrides::records(p);
-    for (f, (_, after)) in &files {
-        journal::put(p, f, after.as_deref())?;
-    }
-    // What the version takes out of sight, with no reason here that says why.
-    let mut said = vec![];
-    if let Some(before) = &before {
-        let label = format!("Loaded version “{name}”");
-        let will = format!("This loads version “{name}”.");
-        match ops::harmful(p, before, &files, (&label, &will), &given) {
-            Ok(made) if made.is_empty() => {}
-            Ok(made) => {
-                let mut records = crate::overrides::records(p);
-                records.extend(made.iter().cloned());
-                let at = crate::overrides::path();
-                let after = ops::list_bytes(&records)?;
-                let was = match files.remove(&at) {
-                    Some((was, _)) => was,
-                    None => std::fs::read(p.path(&at)).ok(),
-                };
-                journal::put(p, &at, after.as_deref())?;
-                crate::overrides::keep_ids(p, &made)?;
-                said = crate::overrides::said_of(&made);
-                files.insert(at, (was, after));
-            }
-            Err(e) => {
-                journal::put_back(p, &files, &modes)?;
-                return Err(e);
-            }
-        }
-    }
-    crate::made::apply(p, &delta, false)?;
+    let loaded = format!("Loaded version “{name}”");
+    let mut was = journal::with_own(p, &files);
+    let reasons = crate::overrides::path();
+    let now = std::fs::read(p.path(&reasons)).ok();
+    was.entry(reasons).or_insert_with(|| (now.clone(), now));
     let mut took = vec![];
-    for f in hand {
-        // A file git does not track is in no version: one the load writes
-        // over or removes is named. An ignored one is in no list either.
-        let (was, then) = &files[&f];
-        let holders = was.is_some()
-            && was != then
-            && p.git(&["ls-files", "--error-unmatch", "--", &f]).is_err();
-        if holders && p.git(&["check-ignore", "-q", "--", &f]).is_ok() {
-            let did = if then.is_some() {
-                "wrote over it"
-            } else {
-                "removed it"
-            };
-            note += &format!(
-                "\n  Note: {f} is a file of yours that git ignores; the load {did}. Undo brings it back."
-            );
-        } else if holders || by_hand || !ops::hand_changed(p, &f)? {
-            took.push(f);
+    let mut said = vec![];
+    let label = journal::all_or_nothing(p, &loaded, &was, &modes, || {
+        for (f, (_, after)) in &files {
+            journal::put(p, f, after.as_deref())?;
         }
-    }
-    let mut label = format!("Loaded version “{name}”");
-    if let Some(first) = back.first() {
-        label += &match back.len() {
-            1 => format!(", which took back: {first}"),
-            n => format!(", which took back {n} edits: {first}, …"),
-        };
-    }
-    journal::record(p, &label, &files, &delta, modes)?;
+        // What the version takes out of sight, with no reason here that says why.
+        if let Some(before) = &before {
+            let label = loaded.clone();
+            let will = format!("This loads version “{name}”.");
+            match ops::harmful(p, before, &files, (&label, &will), &given) {
+                Ok(made) if made.is_empty() => {}
+                Ok(made) => {
+                    let mut records = crate::overrides::records(p);
+                    records.extend(made.iter().cloned());
+                    let at = crate::overrides::path();
+                    let after = ops::list_bytes(&records)?;
+                    let was = match files.remove(&at) {
+                        Some((was, _)) => was,
+                        None => std::fs::read(p.path(&at)).ok(),
+                    };
+                    journal::put(p, &at, after.as_deref())?;
+                    crate::overrides::keep_ids(p, &made)?;
+                    said = crate::overrides::said_of(&made);
+                    files.insert(at, (was, after));
+                }
+                Err(e) => {
+                    journal::put_back(p, &files, &modes)?;
+                    return Ok(Err(e));
+                }
+            }
+        }
+        crate::made::apply(p, &delta, false)?;
+        for f in hand {
+            // A file git does not track is in no version: one the load writes
+            // over or removes is named. An ignored one is in no list either.
+            let (was, then) = &files[&f];
+            let holders = was.is_some()
+                && was != then
+                && p.git(&["ls-files", "--error-unmatch", "--", &f]).is_err();
+            if holders && p.git(&["check-ignore", "-q", "--", &f]).is_ok() {
+                let did = if then.is_some() {
+                    "wrote over it"
+                } else {
+                    "removed it"
+                };
+                note += &format!(
+                    "\n  Note: {f} is a file of yours that git ignores; the load {did}. Undo brings it back."
+                );
+            } else if holders || by_hand || !ops::hand_changed(p, &f)? {
+                took.push(f);
+            }
+        }
+        let mut label = loaded.clone();
+        if let Some(first) = back.first() {
+            label += &match back.len() {
+                1 => format!(", which took back: {first}"),
+                n => format!(", which took back {n} edits: {first}, …"),
+            };
+        }
+        journal::record(p, &label, &files, &delta, modes.clone())?;
+        Ok(Ok(label))
+    })?;
+    let label = label?;
     Ok(Outcome {
         overrides: said,
         message: format!("{label}.{}{note}", ops::took_away(&took)),

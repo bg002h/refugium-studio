@@ -7,12 +7,23 @@ use crate::project::{commit_at, file_at, git_in, run_git};
 use crate::zones::{self, Manifest};
 use crate::{Project, Result, err, journal, versions};
 
+pub(crate) fn data_dir(key: &str, child: &str) -> PathBuf {
+    let setting = |k: &str| {
+        std::env::var_os(k)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+    };
+    setting(key).unwrap_or_else(|| {
+        setting("XDG_DATA_HOME")
+            .unwrap_or_else(|| setting("HOME").unwrap_or_default().join(".local/share"))
+            .join("refugium-studio")
+            .join(child)
+    })
+}
+
 /// Where projects are kept (`$STUDIO_PROJECTS`).
 pub fn projects_dir() -> PathBuf {
-    std::env::var_os("STUDIO_PROJECTS").map_or_else(
-        || PathBuf::from("/scratch/cache/studio-projects"),
-        PathBuf::from,
-    )
+    crate::projects::data_dir("STUDIO_PROJECTS", "projects")
 }
 
 /// Files that belong to working on a project and not to the project: the
@@ -347,7 +358,9 @@ fn bring_in(dir: &Path, name: &str, head: &str) -> Result<(Project, Option<Strin
         // git refuses by itself when the same file has unsaved edits.
         let ours = both_changed(&p, head)?;
         let m = format!("Bring the newest source into the project {name}");
-        if p.git(&["merge", "-q", "--no-edit", "-m", &m, head]).is_ok() {
+        let mut merge = versions::WHO.to_vec();
+        merge.extend(["merge", "-q", "--no-edit", "-m", &m, head]);
+        if p.git(&merge).is_ok() {
             follow(&p, ours)?;
             return joined(dir, &slug, head, Some(JOINED));
         }

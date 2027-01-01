@@ -26,6 +26,23 @@ pub fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// `mr-studio`, told nothing about who runs it: the shell of a builder may
+/// itself be an agent's.
+pub fn studio() -> Command {
+    // Only the engine's own tests have the program built beside them.
+    let mut c = Command::new(option_env!("CARGO_BIN_EXE_mr-studio").unwrap_or("mr-studio"));
+    for var in [
+        "STUDIO_AGENT",
+        "AI_AGENT",
+        "CLAUDECODE",
+        "STUDIO_HIDDEN",
+        "STUDIO_TERMINAL",
+    ] {
+        c.env_remove(var);
+    }
+    c
+}
+
 pub fn git(root: &Path, args: &[&str]) {
     let o = Command::new("git")
         .arg("-C")

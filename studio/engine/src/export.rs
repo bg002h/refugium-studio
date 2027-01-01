@@ -100,6 +100,56 @@ pub struct Change {
     /// `edit` when the copy's first form is not known.
     pub kind: &'static str,
     pub text: String,
+    /// What the page says it with (the spec 6.2).
+    #[serde(skip)]
+    pub(crate) told: Told,
+    /// The part in the tree as it is now, and in the one it was compared with.
+    #[serde(skip)]
+    pub(crate) at: Option<usize>,
+    #[serde(skip)]
+    pub(crate) was: Option<usize>,
+}
+
+/// A change in the pieces the page puts into its own words.
+#[derive(Clone, Debug, Default)]
+pub(crate) enum Told {
+    /// As `text` says it.
+    #[default]
+    AsSaid,
+    Words {
+        was: String,
+        now: String,
+    },
+    Look {
+        part: String,
+        label: String,
+        was: Option<String>,
+        now: Option<String>,
+    },
+    Picture {
+        name: String,
+        put: bool,
+    },
+    Moved {
+        part: String,
+    },
+}
+
+impl Change {
+    pub(crate) fn new(kind: &'static str, text: String) -> Change {
+        Change {
+            kind,
+            text,
+            told: Told::AsSaid,
+            at: None,
+            was: None,
+        }
+    }
+
+    fn of(mut self, at: Option<usize>, was: Option<usize>, told: Told) -> Change {
+        (self.at, self.was, self.told) = (at, was, told);
+        self
+    }
 }
 
 /// What a redesigned copy changed.
@@ -154,7 +204,8 @@ fn tested_with(p: &Project, hash: bool) -> Result<Option<Tested>> {
                 commit: v.commit.clone(),
                 sha256: if hash { sha256(&program) } else { None },
                 program,
-                current: v.current,
+                // Studio's own records are not the design (the spec 9.2).
+                current: versions::same_source(p, &v.commit)?,
             },
         ));
     }
@@ -176,7 +227,7 @@ fn build_words(t: &Tested) -> String {
         "version “{}”, commit {}, program {} (sha256 {})",
         t.version,
         t.commit,
-        t.program.display(),
+        t.program.file_name().unwrap_or_default().to_string_lossy(),
         t.sha256.as_deref().unwrap_or("not known")
     )
 }
@@ -319,14 +370,14 @@ fn yours_by_file<'a>(t: &Tree, all: &'a [Screen], file: &str) -> Option<&'a Scre
 }
 
 /// The root element of a screen of yours, and its file.
-fn yours_root(t: &Tree, s: &Screen) -> Option<(usize, String)> {
+pub(crate) fn yours_root(t: &Tree, s: &Screen) -> Option<(usize, String)> {
     let e = t.find(&s.address).ok()?;
     let c = t.comp_of(e).unwrap_or(t.elems[e].comp);
     Some((t.comps[c].root, t.comps[c].file.clone()))
 }
 
 /// The original a screen of yours was copied from, as a screen.
-fn original_of<'a>(t: &Tree, all: &'a [Screen], file: &str) -> Option<&'a Screen> {
+pub(crate) fn original_of<'a>(t: &Tree, all: &'a [Screen], file: &str) -> Option<&'a Screen> {
     let c = yours::copy_in(&t.files.get(file)?.text)?;
     all.iter().find(|s| s.id == c.original && !s.yours)
 }
@@ -540,7 +591,7 @@ pub fn exports_dir(p: &Project) -> PathBuf {
 }
 
 /// A name as a folder's: small letters and digits, words joined by `-`.
-fn slug(s: &str) -> String {
+pub(crate) fn slug(s: &str) -> String {
     s.to_lowercase()
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -577,11 +628,10 @@ pub(crate) fn date_of(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// A new folder for an export: dated and named, beside any of the same name.
-fn new_dir(p: &Project, name: &str) -> Result<PathBuf> {
+/// The first folder of today's date and `name` that is not there.
+pub(crate) fn free_dir(root: &Path, name: &str) -> PathBuf {
     let base = format!("{}-{}", today(), slug(name));
-    let root = exports_dir(p);
-    let dir = (1..)
+    (1..)
         .map(|n| {
             if n == 1 {
                 root.join(&base)
@@ -589,8 +639,16 @@ fn new_dir(p: &Project, name: &str) -> Result<PathBuf> {
                 root.join(format!("{base}-{n}"))
             }
         })
-        .find(|d| !d.exists())
-        .unwrap_or_else(|| root.join(&base));
+        // A link to nowhere has the name too.
+        .find(|d| d.symlink_metadata().is_err())
+        .unwrap_or_else(|| root.join(&base))
+}
+
+/// A new folder for an export: dated and named, beside any of the same name.
+fn new_dir(p: &Project, name: &str) -> Result<PathBuf> {
+    // Every export's typed name comes through here.
+    crate::secrets::keep(name)?;
+    let dir = free_dir(&exports_dir(p), name);
     let pictures = dir.join("pictures");
     let inside = pictures.strip_prefix(p.root()).unwrap_or(&pictures);
     crate::journal::no_links(p, [inside.to_string_lossy().as_ref()])?;
@@ -686,14 +744,12 @@ fn add_overrides(p: &Project, md: &mut String) {
         md.push('\n');
     }
     md.push_str("## Overrides in this build\n\n");
-    md.push_str(&crate::overrides::report_list(&crate::overrides::records(
-        p,
-    )));
+    md.push_str(&crate::reasons::report_list(&crate::overrides::records(p)));
 }
 
 /// The head of an export: the build line first when it was not tried, and
 /// what the zone check says of the project as it is, directly after it.
-fn head(p: &Project, title: &str, was: &Option<String>) -> (String, String) {
+pub(crate) fn head(p: &Project, title: &str, was: &Option<String>) -> (String, String) {
     let (tried, line) = build_line(p);
     let intro = format!("Project `{}`, exported {}.", project_name(p), today());
     let zone = crate::hand::zone_check(p)
@@ -719,6 +775,20 @@ fn head(p: &Project, title: &str, was: &Option<String>) -> (String, String) {
 /// Write the to-do list: every part with no code behind it, as one brief an
 /// implementer can build from, with a picture of each.
 pub fn todo(p: &Project, name: &str, shoot: &mut Shoot<'_>) -> Result<Exported> {
+    let at = |name: &str| {
+        crate::handover::to_confirm(p)?;
+        new_dir(p, name)
+    };
+    todo_in(p, name, at, shoot)
+}
+
+/// The same, into the folder `at` gives for the name.
+pub(crate) fn todo_in(
+    p: &Project,
+    name: &str,
+    at: impl FnOnce(&str) -> Result<PathBuf>,
+    shoot: &mut Shoot<'_>,
+) -> Result<Exported> {
     p.writable()?;
     p.classified()?;
     crate::overrides::readable(p)?;
@@ -734,7 +804,7 @@ pub fn todo(p: &Project, name: &str, shoot: &mut Shoot<'_>) -> Result<Exported> 
     let t = Tree::load(p)?;
     let all = screens::list(p, &t)?;
     let items = items_in(p, &t)?;
-    let dir = new_dir(p, name)?;
+    let dir = at(name)?;
     let shots: Vec<(Shot, String)> = items
         .iter()
         .enumerate()
@@ -1068,7 +1138,7 @@ pub(crate) fn first_form_of_source(
     first_form(p, t, f, &c.name.clone())
 }
 
-const STYLE: [(&str, &str); 6] = [
+pub(crate) const STYLE: [(&str, &str); 6] = [
     ("font-size", "size"),
     ("font-weight", "weight"),
     ("color", "colour"),
@@ -1098,7 +1168,7 @@ fn key(t: &Tree, e: usize) -> String {
     is_fork(ty).unwrap_or(ty).to_owned()
 }
 
-fn fp(t: &Tree, e: usize) -> String {
+pub(crate) fn fp(t: &Tree, e: usize) -> String {
     let el = &t.elems[e];
     let s = t.text(&el.file, &el.outer);
     let k = key(t, e);
@@ -1129,7 +1199,7 @@ struct Diff<'a> {
 }
 
 /// What a part of the old tree shows that is live.
-type LiveAt<'a> = &'a dyn Fn(usize) -> Option<live::Live>;
+pub(crate) type LiveAt<'a> = &'a dyn Fn(usize) -> Option<live::Live>;
 
 /// What a part of the old tree was or held that is live.
 fn lives(t: &Tree, e: usize, live: LiveAt) -> Vec<live::Live> {
@@ -1167,8 +1237,8 @@ fn alike(t0: &Tree, o: usize, t1: &Tree, n: usize) -> usize {
 }
 
 impl Diff<'_> {
-    fn say(&mut self, kind: &'static str, text: String) {
-        self.changes.push(Change { kind, text });
+    fn say(&mut self, kind: &'static str, text: String, o: usize, n: usize, told: Told) {
+        (self.changes).push(Change::new(kind, text).of(Some(n), Some(o), told));
     }
 
     fn pair(&mut self, o: usize, n: usize) {
@@ -1185,6 +1255,9 @@ impl Diff<'_> {
                 } else {
                     format!("Shown again: {now}")
                 },
+                o,
+                n,
+                Told::AsSaid,
             );
         }
         let (e0, e1) = (&t0.elems[o], &t1.elems[n]);
@@ -1218,6 +1291,13 @@ impl Diff<'_> {
             let (w0, w1) = (words_of(t0, o, &k), words_of(t1, n, &k));
             if w0.is_some() || w1.is_some() {
                 if w0 != w1 {
+                    let told = match (&w0, &w1) {
+                        (Some(was), Some(now)) => Told::Words {
+                            was: was.clone(),
+                            now: now.clone(),
+                        },
+                        _ => Told::AsSaid,
+                    };
                     self.say(
                         "words",
                         match &w0 {
@@ -1226,6 +1306,9 @@ impl Diff<'_> {
                             }
                             None => format!("{was}: “{}” is new", w1.unwrap_or_default()),
                         },
+                        o,
+                        n,
+                        told,
                     );
                 }
                 continue;
@@ -1236,6 +1319,9 @@ impl Diff<'_> {
                 self.say(
                     "art",
                     format!("{now}: {k} was {}, now {}", shown(&a), shown(&b)),
+                    o,
+                    n,
+                    Told::AsSaid,
                 );
                 continue;
             }
@@ -1243,9 +1329,18 @@ impl Diff<'_> {
                 .iter()
                 .find(|(s, _)| *s == k)
                 .map_or(k.as_str(), |(_, l)| l);
+            let told = Told::Look {
+                part: now.clone(),
+                label: (*label).to_owned(),
+                was: a.clone(),
+                now: b.clone(),
+            };
             self.say(
                 "style",
                 format!("{now}: {label} was {}, now {}", shown(&a), shown(&b)),
+                o,
+                n,
+                told,
             );
         }
         // A piece given a copy of its own: what changed inside it.
@@ -1352,13 +1447,14 @@ impl Diff<'_> {
         let (k0, k1) = (&t0.elems[o].children, &t1.elems[n].children);
         let (old, new) = (ops::in_order(t0, o), ops::in_order(t1, n));
         // Each part as it stands now: where it stood, and whether it is as it was.
-        let mut now: Vec<(usize, usize, bool, usize)> = vec![];
+        // Keep both element indices. A change even in another file can shift them.
+        let mut now = vec![];
         for (list, kept) in [(same, true), (pairs, false)] {
             for &(x, y) in list {
                 let was = old.iter().position(|&e| e == k0[x]);
                 let is = new.iter().position(|&e| e == k1[y]);
                 if let (Some(was), Some(is)) = (was, is) {
-                    now.push((is, was, kept, k1[y]));
+                    now.push((is, was, kept, (k0[x], k1[y])));
                 }
             }
         }
@@ -1383,10 +1479,15 @@ impl Diff<'_> {
             return;
         }
         self.turned.push(n);
-        for (&(_, _, _, x), _) in now.iter().zip(&stayed).filter(|(_, s)| !**s) {
+        for (&(_, _, _, (before, after)), _) in now.iter().zip(&stayed).filter(|(_, s)| !**s) {
             self.say(
                 "moved",
-                format!("Moved: {}, now {}", ops::title(t1, x), place(t1, x)),
+                format!("Moved: {}, now {}", ops::title(t1, after), place(t1, after)),
+                before,
+                after,
+                Told::Moved {
+                    part: ops::title(t1, after),
+                },
             );
         }
     }
@@ -1457,39 +1558,36 @@ fn matched<'a>(
 }
 
 /// What two parts differ in.
-struct Compared {
-    changes: Vec<Change>,
+pub(crate) struct Compared {
+    pub(crate) changes: Vec<Change>,
     /// The parts only the second has.
-    new: Vec<usize>,
+    pub(crate) new: Vec<usize>,
     /// Those only the first has.
     gone: Vec<usize>,
-    paired: Vec<(usize, usize)>,
+    pub(crate) paired: Vec<(usize, usize)>,
 }
 
-fn compare(t0: &Tree, t1: &Tree, root0: usize, root1: usize, live: LiveAt) -> Compared {
+pub(crate) fn compare(t0: &Tree, t1: &Tree, root0: usize, root1: usize, live: LiveAt) -> Compared {
     let (d, moved) = matched(t0, t1, root0, root1, live);
     let (gone, new, paired) = (d.gone, d.new, d.paired);
     let mut changes = d.changes;
     for n in moved {
-        changes.push(Change {
-            kind: "moved",
-            text: format!("Moved: {}, now {}", ops::title(t1, n), place(t1, n)),
-        });
+        let text = format!("Moved: {}, now {}", ops::title(t1, n), place(t1, n));
+        let part = ops::title(t1, n);
+        changes.push(Change::new("moved", text).of(Some(n), None, Told::Moved { part }));
     }
     for &o in &gone {
         if art(t0, o) {
-            changes.push(Change {
-                kind: "art",
-                text: format!("Art taken away: {}", art_file(t0, o)),
-            });
+            let name = art_file(t0, o);
+            let text = format!("Art taken away: {name}");
+            let told = Told::Picture { name, put: false };
+            changes.push(Change::new("art", text).of(None, Some(o), told));
         } else {
-            changes.push(Change {
-                kind: "deleted",
-                text: format!(
-                    "Deleted: {}",
-                    live::gone(&ops::title(t0, o), &lives(t0, o, live))
-                ),
-            });
+            let text = format!(
+                "Deleted: {}",
+                live::gone(&ops::title(t0, o), &lives(t0, o, live))
+            );
+            changes.push(Change::new("deleted", text).of(None, Some(o), Told::AsSaid));
         }
     }
     Compared {
@@ -1603,17 +1701,14 @@ fn within(t: &Tree, e: usize) -> String {
         .unwrap_or_default()
 }
 
-fn added(t1: &Tree, n: usize) -> Change {
+pub(crate) fn added(t1: &Tree, n: usize) -> Change {
     if art(t1, n) {
-        Change {
-            kind: "art",
-            text: format!("Art put in: {}, {}", art_file(t1, n), place(t1, n)),
-        }
+        let name = art_file(t1, n);
+        let text = format!("Art put in: {name}, {}", place(t1, n));
+        Change::new("art", text).of(Some(n), None, Told::Picture { name, put: true })
     } else {
-        Change {
-            kind: "added",
-            text: format!("Added: {}, {}", ops::title(t1, n), place(t1, n)),
-        }
+        let text = format!("Added: {}, {}", ops::title(t1, n), place(t1, n));
+        Change::new("added", text).of(Some(n), None, Told::AsSaid)
     }
 }
 
@@ -1627,12 +1722,12 @@ fn before(p: &Project, t: &Tree, orig: &Screen, file: &str) -> Vec<Change> {
         since_base(p, t, &orig.address, &first)
     });
     list.into_iter()
-        .map(|(kind, text)| Change {
-            kind: KIND_WORD
+        .map(|(kind, text)| {
+            let kind = KIND_WORD
                 .iter()
                 .find(|(k, _)| *k == kind)
-                .map_or("edit", |(k, _)| k),
-            text,
+                .map_or("edit", |(k, _)| k);
+            Change::new(kind, text)
         })
         .collect()
 }
@@ -1667,10 +1762,7 @@ pub fn differences(p: &Project, screen: &str) -> Result<Differences> {
             .into_iter()
             .filter(|m| m.address.starts_with(&format!("{file}#")))
             .filter(|m| !m.label.starts_with("Made the screen"))
-            .map(|m| Change {
-                kind: "edit",
-                text: m.label,
-            })
+            .map(|m| Change::new("edit", m.label))
             .collect();
         let changes = before(p, &t1, orig, "")
             .into_iter()
@@ -1755,6 +1847,23 @@ pub fn work_order(
     name: &str,
     shoot: &mut Shoot<'_>,
 ) -> Result<Exported> {
+    let at = |name: &str| {
+        crate::handover::to_confirm(p)?;
+        new_dir(p, name)
+    };
+    work_order_in(p, screen, name, at, ("work-order.md", ""), shoot)
+}
+
+/// The same, into the folder `at` gives for the name, as the file `file`, its
+/// pictures named after `prefix`.
+pub(crate) fn work_order_in(
+    p: &Project,
+    screen: &str,
+    name: &str,
+    at: impl FnOnce(&str) -> Result<PathBuf>,
+    (file, prefix): (&str, &str),
+    shoot: &mut Shoot<'_>,
+) -> Result<Exported> {
     p.writable()?;
     p.classified()?;
     crate::overrides::readable(p)?;
@@ -1781,8 +1890,8 @@ pub fn work_order(
     if slug(&name).is_empty() {
         return err("An export's name needs a letter or a digit from a to z or 0 to 9.");
     }
-    let dir = new_dir(p, &name)?;
-    let pic = |f: &str| dir.join("pictures").join(f);
+    let dir = at(&name)?;
+    let pic = |f: &str| dir.join("pictures").join(format!("{prefix}{f}"));
     let mut shots: Vec<(Shot, String)> = vec![];
     shots.extend(shot_for(&all, &orig.id, None, pic("before.png")).map(|x| {
         let x = Shot { base: true, ..x };
@@ -1924,7 +2033,7 @@ pub fn work_order(
         md.push('\n');
     }
     add_overrides(p, &mut md);
-    let markdown = dir.join("work-order.md");
+    let markdown = dir.join(file);
     std::fs::write(&markdown, md)?;
     Ok(Exported {
         dir,
