@@ -1,0 +1,17 @@
+Looking
+  changed [--page]                 what is changed, in words; --page: with pictures, as a page
+  reasons [LIST]                   the reasons an agent gave: all, to-confirm, confirmed,
+                                   not-looked-at-again; or everyone
+  wishes                           what was asked for, and what became of it
+  may text|hide|style|wire ...     would this edit need a reason? (changes nothing)
+Editing
+  confirm-reason ID --person NAME  a person confirms a reason an agent gave; --same: also those
+                                   with the same words on the same kind of change
+  look-again ID --person NAME      a person looks at a confirmed reason a second time
+  change-reason ID --override WHY  other words for a reason; the old ones are kept
+  wish ADDRESS|SCREEN WORDS        ask for something Studio cannot do
+  wish-change ID WORDS | wish-done ID | wish-withdraw ID | wish-open ID
+Handing over
+  hand-over [NAME]                 everything for the wallet team, in one folder
+With every command: --agent NAME or --person NAME says who you are. With neither, a reason
+counts as an agent's, and a person has to confirm it before the design is handed over.

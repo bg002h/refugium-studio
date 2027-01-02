@@ -3,6 +3,9 @@
 (so no CSS, variables or currentColor are needed). harvest(html_path) -> list of dicts."""
 import json, os, re, subprocess, sys, html
 from pathlib import Path
+import os as _env
+LIB_CACHE = Path(_env.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "refugium-studio/library"
+LIB_CACHE.mkdir(parents=True, exist_ok=True)
 
 JS = r"""
 <script>
@@ -30,7 +33,7 @@ window.addEventListener('load', function(){ setTimeout(function(){
 },400);});
 </script>
 """
-def harvest(path, w=1440, h=900, tmpdir="/scratch/cache/studio-lib-tools/work"):
+def harvest(path, w=1440, h=900, tmpdir=str(LIB_CACHE / "work")):
     path = Path(path).resolve()
     src = path.read_text(encoding="utf-8")
     inj = path.with_name("_h_" + path.name)

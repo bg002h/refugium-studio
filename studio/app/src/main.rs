@@ -1,9 +1,10 @@
 //! The wallet, running from its source in a Studio project, with made-up data.
 //! The Studio window starts this program and talks to it in JSON lines: what to
-//! show comes in on standard input, what is clicked goes out on standard
+//! show comes in on standard input, what the holder clicks goes out on standard
 //! output. It is never part of the wallet itself.
 
 mod drawn;
+mod numbers;
 mod overlay;
 mod pos;
 mod samples;
@@ -872,6 +873,32 @@ fn unlike(a: &mr_gui::screenshot::Frame, b: &mr_gui::screenshot::Frame) -> (u64,
     (off, u64::from(w) * u64::from(h), spot * 100 / 1024)
 }
 
+/// An orange frame around `r` in a picture of `w` by `h` pixels at scale `s`;
+/// whether the part is inside the picture.
+pub(crate) fn frame(rgb: &mut [u8], (w, h): (u32, u32), s: f32, r: &LogicalRect) -> bool {
+    let t = (2.5 * s).round().max(1.0) as i64;
+    let x0 = (r.origin.x * s).round() as i64;
+    let y0 = (r.origin.y * s).round() as i64;
+    let x1 = (r.max_x() * s).round() as i64;
+    let y1 = (r.max_y() * s).round() as i64;
+    if x1 <= 0 || y1 <= 0 || x0 >= i64::from(w) || y0 >= i64::from(h) {
+        return false;
+    }
+    // The frame stands around the part, and inside the window.
+    let (fx0, fy0) = ((x0 - t).max(0), (y0 - t).max(0));
+    let (fx1, fy1) = ((x1 + t).min(i64::from(w)), (y1 + t).min(i64::from(h)));
+    for y in fy0..fy1 {
+        for x in fx0..fx1 {
+            let inside = x >= fx0 + t && x < fx1 - t && y >= fy0 + t && y < fy1 - t;
+            if !inside {
+                let i = ((y * i64::from(w) + x) * 3) as usize;
+                rgb[i..i + 3].copy_from_slice(&numbers::FRAME);
+            }
+        }
+    }
+    true
+}
+
 /// Write a picture of the app's window with an orange frame around each of
 /// `rects`; how many frames are inside the window.
 fn shot(app: &AppWindow, rects: &[LogicalRect], out: &std::path::Path) -> Result<usize, String> {
@@ -885,35 +912,10 @@ fn shot(app: &AppWindow, rects: &[LogicalRect], out: &std::path::Path) -> Result
         rgb.extend([px.r, px.g, px.b]);
     }
     let s = app.window().scale_factor();
-    let t = (2.5 * s).round().max(1.0) as i64;
-    let mut framed = 0;
-    let mut put = |x: i64, y: i64| {
-        if x >= 0 && y >= 0 && x < i64::from(w) && y < i64::from(h) {
-            let i = ((y * i64::from(w) + x) * 3) as usize;
-            rgb[i..i + 3].copy_from_slice(&[255, 115, 26]);
-        }
-    };
-    for r in rects {
-        let x0 = (r.origin.x * s).round() as i64;
-        let y0 = (r.origin.y * s).round() as i64;
-        let x1 = (r.max_x() * s).round() as i64;
-        let y1 = (r.max_y() * s).round() as i64;
-        if x1 <= 0 || y1 <= 0 || x0 >= i64::from(w) || y0 >= i64::from(h) {
-            continue;
-        }
-        framed += 1;
-        // The frame stands around the part, and inside the window.
-        let (fx0, fy0) = ((x0 - t).max(0), (y0 - t).max(0));
-        let (fx1, fy1) = ((x1 + t).min(i64::from(w)), (y1 + t).min(i64::from(h)));
-        for y in fy0..fy1 {
-            for x in fx0..fx1 {
-                let inside = x >= fx0 + t && x < fx1 - t && y >= fy0 + t && y < fy1 - t;
-                if !inside {
-                    put(x, y);
-                }
-            }
-        }
-    }
+    let framed = rects
+        .iter()
+        .filter(|r| frame(&mut rgb, (w, h), s, r))
+        .count();
     let f = mr_gui::screenshot::Frame {
         width: w,
         height: h,

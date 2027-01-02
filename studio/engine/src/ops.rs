@@ -9,6 +9,7 @@ use i_slint_compiler::parser::{SyntaxKind, SyntaxNode};
 use serde::{Deserialize, Serialize};
 
 use crate::flags::{self, Flag, Note, Shown};
+use crate::may::Verdict;
 use crate::overrides::{self, Overridden};
 use crate::project::{Project, Result, STUDIO_DIR, StudioError, err};
 use crate::rust_text::{RustIndex, RustText, rust_quote};
@@ -202,12 +203,23 @@ pub(crate) struct Change {
     /// A screen of yours renamed: its file, and its name before and after,
     /// for the flags that name it.
     pub(crate) retitle: Option<(String, String, String)>,
+    /// The id of a screen of yours that is renamed, and its new one; none when
+    /// it is deleted.
+    pub(crate) screen_id: Option<(String, Option<String>)>,
+    pub(crate) promotion: bool,
     /// The Warned findings only the edit knows of (SP-3.3): path and kind.
     own: Vec<(String, &'static str)>,
+    /// The warnings really on the screen that a change of look touches, as a
+    /// reason records them.
+    seen: Vec<String>,
+    /// What the running app reads there, for the words of a question alone.
+    screen: Vec<flags::Shown>,
     /// Where the words that change stand: path and byte.
     places: Vec<(String, usize)>,
     /// The words as they were and as they are to be.
     words: Option<(String, String)>,
+    /// The previous words of each field and what was typed into it.
+    typed: Vec<(String, String)>,
     pub(crate) mode: Mode,
     /// Where the text put in a file comes from: the file, and the file read.
     pub(crate) from: Vec<(String, String)>,
@@ -249,9 +261,14 @@ impl Change {
             fills: None,
             quiet: false,
             retitle: None,
+            screen_id: None,
+            promotion: false,
             own: vec![],
+            seen: vec![],
+            screen: vec![],
             places: vec![],
             words: None,
+            typed: vec![],
             mode: Mode::Edit,
             from: vec![],
         }
@@ -285,7 +302,16 @@ pub(crate) fn list_bytes<T: Serialize>(v: &[T]) -> Result<Option<Vec<u8>>> {
 pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
     p.clear_refusal();
     p.writable()?;
-    let _l = journal::lock(p)?;
+    // Asked only what it would say (`may`): nothing is written, not even the lock.
+    let _l = if p.is_judging() {
+        None
+    } else {
+        let turn = journal::lock(p)?;
+        // One left by a program that was killed while this one was open. An app
+        // that draws for this edit would wait for our turn to clean it.
+        crate::promotion::on_open(p)?;
+        Some(turn)
+    };
     overrides::readable(p)?;
     // Another edit can have been made while this one waited for its turn.
     for (rel, was) in &c.read {
@@ -297,6 +323,15 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
     // Putting a file back is a way back: it is never refused for SP-5.
     if !revert {
         p.classified()?;
+    }
+    // The one point every edit passes: a typed secret is not written, and no
+    // later refusal or work order repeats it.
+    if matches!(c.mode, Mode::Edit) {
+        if let Some(o) = p.given_override() {
+            crate::secrets::keep(&o.reason)?;
+        }
+        let notes: Vec<String> = c.notes.iter().flatten().map(|n| n.text.clone()).collect();
+        crate::page::keep_written(p, &c.typed, &c.text, &notes)?;
     }
     let mut files = journal::Files::new();
     fn put_in(p: &Project, files: &mut journal::Files, rel: String, after: Option<Vec<u8>>) {
@@ -331,6 +366,12 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
         overrides::core_places(p, &files, &c.places)
     };
     if !core.is_empty() {
+        if p.is_judging() {
+            let mut paths: Vec<String> = core.iter().map(|c| c.0.clone()).collect();
+            paths.dedup();
+            p.judged(Verdict::Core(paths));
+            return Ok(Outcome::default());
+        }
         return Err(overrides::core_refusal(
             p,
             &c.label,
@@ -339,6 +380,10 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
         ));
     }
     let source = files.clone();
+    let promotion = (c.promotion && !p.is_judging())
+        .then(|| crate::promotion::question(p, &source))
+        .transpose()?;
+    let p = promotion.as_ref().unwrap_or(p);
     let move_to = |a: &str| {
         for (from, to) in &c.landed {
             if let Some(rest) = a.strip_prefix(from.as_str())
@@ -427,15 +472,83 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
         }
     }
     put_in(p, &mut files, notes_path(), list_bytes(&no)?);
+    // A wish follows its part; one whose part goes is kept, with no place.
+    let mut wishes = crate::wishes::read(p);
+    let mut moved = false;
+    for w in wishes.iter_mut() {
+        if !w.address.is_empty() {
+            let to = move_to(&w.address).unwrap_or_default();
+            moved |= to != w.address;
+            w.address = to;
+        }
+        // Its screen has another id, or is gone: a new screen may take the old
+        // one.
+        if let Some((old, new)) = &c.screen_id
+            && !w.screen_gone
+            && w.screen == *old
+        {
+            match new {
+                Some(n) => w.screen.clone_from(n),
+                None => w.screen_gone = true,
+            }
+            moved = true;
+        }
+    }
+    if moved {
+        put_in(p, &mut files, crate::wishes::path(), list_bytes(&wishes)?);
+    }
     if files.is_empty() && !matches!(c.mode, Mode::Confirm { .. }) {
         return err("That is how it is already. Nothing was changed.");
     }
+    // The reasons that can stand for this edit, each at its part's address after
+    // it, as `c.address` is. So one for the part that stood where a new one is
+    // put now stands elsewhere. What is taken out of a group is known by the
+    // group alone, so no reason for another part of it stands.
+    let stand: Vec<overrides::Record> = if c.shifts.iter().any(|s| matches!(s.1, Shift::Out(_))) {
+        vec![]
+    } else {
+        (crate::reasons::standing(overrides::records(p), p.who()).into_iter())
+            .filter_map(|mut r| {
+                r.address = move_to(&r.address)?;
+                Some(r)
+            })
+            .collect()
+    };
     let computed;
+    // The warnings whose look this edit changes (the spec 7.1, rules 1 and 2).
+    let mut look = None;
+    let mut seen = vec![];
     let found: &[overrides::Found] = match &c.mode {
         Mode::Confirm { found } => found,
         Mode::Edit if !p.look_only() => {
-            computed = overrides::findings(p, &source, &c.own)?;
+            let mut own = c.own.clone();
+            if ui {
+                let known = (c.seen.as_slice(), c.screen.as_slice());
+                let at = &c.address;
+                (look, seen) =
+                    crate::look::asked(p, &source, &move_to, &stand, at, known, &mut own)?;
+            }
+            computed = overrides::findings(p, &source, &own)?;
+            if p.is_judging() {
+                p.judged(match waiting(p, &computed)? {
+                    Some(path) => Verdict::NotNow(path.clone()),
+                    None if computed.is_empty() => Verdict::Free,
+                    None => Verdict::Reason(computed),
+                });
+                return Ok(Outcome::default());
+            }
             no_earlier_change(p, &computed)?;
+            // Give the complete known question before starting a renderer.
+            // A reply still goes through the entire drawing check below.
+            if p.promotion.is_some() && !computed.is_empty() && p.given_override().is_none() {
+                let loss = look.as_ref().map(crate::look::Touched::sentence);
+                p.set_will(match &loss {
+                    Some(s) => Some(overrides::will_with(c.will.as_deref(), &c.label, s)),
+                    None => c.will.clone(),
+                });
+                p.set_loss(loss);
+                overrides::reason(p, &c.label, &computed)?;
+            }
             &computed
         }
         _ => &[],
@@ -455,20 +568,37 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
     // and a file put back as the wallet has it.
     let looks = matches!(c.mode, Mode::Edit) && p.draws();
     let before = if looks {
+        if c.promotion {
+            drawn::promotion_ready(p)?;
+        }
         drawn::before(p, &source, c.words.as_ref().map(|w| w.0.as_str()))?
     } else {
         None
     };
+    let checked_drawing = before.is_some();
     let mut trial = None;
     let mut harm = drawn::Harm::default();
+    // The warnings the edit pushes out of sight (7.1 rule 3).
+    let mut sight = None;
+    // Why the sight was not looked at, where something else is asked about too.
+    let mut unlooked = None;
     if let Some(before) = before {
         journal::no_links(p, source.keys().map(String::as_str))?;
-        trial = Some(Trial::write(p, &source, &modes)?);
+        let candidate = if c.promotion {
+            Some(crate::promotion::Candidate::prepare(p, &source)?)
+        } else {
+            trial = Some(Trial::write(p, &source, &modes)?);
+            None
+        };
+        let p = candidate.as_ref().map_or(p, |(_, copy)| copy);
+        if candidate.is_some() {
+            drawn::promotion_ready(p)?;
+        }
         // What the edit takes away on purpose is asked about by its own rules: on
         // an original screen those know warnings only, not a state or an amount.
         let asked = |h: &&Hide| {
             let file = h.address.split('#').next().unwrap_or_default();
-            !c.own.is_empty()
+            c.own.iter().any(|o| o.1 != "bridge")
                 || p.manifest().yours_screen(file) && !crate::variants::watched_file(p, file)
         };
         let taken: Vec<String> = c
@@ -515,27 +645,61 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
         if harm.none() {
             harm.undecided = before.unshown(&c.address, !c.add_hides.is_empty());
         }
+        match before.pushed(p, &harm) {
+            Ok(s) => sight = s,
+            Err(e) if harm.none() => harm.undecided = Some(e),
+            Err(e) => unlooked = Some(e),
+        }
     }
-    let part = move_to(&c.address).unwrap_or_default();
-    let known = harm.none()
-        || overrides::covers(
-            &overrides::records(p),
-            &harm,
-            &overrides::Given::Part(&[&c.address, &part]),
-        );
+    // A record that does not say the warning was out of sight does not stand
+    // for one that is.
+    let out = sight.as_ref().filter(|s| {
+        let of: Vec<&overrides::Record> = (stand.iter())
+            .filter(|r| r.unseen && overrides::of_part(r, crate::look::KIND, &[&c.address]))
+            .collect();
+        !overrides::names_all(&of, &s.keys.iter().collect::<Vec<_>>())
+    });
+    // What was not looked at, no reason given before covers.
+    let known = unlooked.is_none()
+        && (harm.none()
+            || overrides::covers(&stand, &harm, &overrides::Given::Part(&[&c.address])));
     let mut all: Vec<overrides::Found> = vec![];
     if !known {
-        all.extend(found.iter().map(overrides::Found::again));
+        // Where the same text can no longer be read, only that is asked.
+        let lost = harm.lost.iter().map(|l| l.text.as_str()).collect();
+        let was = look.is_some();
+        look = look.and_then(|l: crate::look::Touched| l.but(&lost));
+        let dropped = was && look.is_none();
+        all.extend(
+            (found.iter())
+                .filter(|f| !(dropped && f.kind == crate::look::KIND))
+                .map(overrides::Found::again),
+        );
         all.push(overrides::Found::covered(drawn::path_of(&source)));
+    } else if out.is_some() {
+        all.extend(found.iter().map(overrides::Found::again));
+    }
+    if out.is_some() && !all.iter().any(|f| f.kind == crate::look::KIND) {
+        all.push(overrides::Found::look(drawn::path_of(&source)));
     }
     let found = if all.is_empty() { found } else { &all };
-    let loss = (!known).then(|| harm.sentence());
+    // The look, then the sight, then what is covered.
+    let said: Vec<String> = (look.iter().map(crate::look::Touched::sentence))
+        .chain(out.map(crate::unseen::Sight::sentence))
+        .chain((!known).then(|| harm.sentence()))
+        .chain(unlooked.map(|e| {
+            let why = e.trim_end_matches('.');
+            format!("Studio could not see whether a warning is pushed out of sight: {why}.")
+        }))
+        .collect();
+    let loss = (!said.is_empty()).then(|| said.join(" "));
     p.set_will(match &loss {
         Some(s) => Some(overrides::will_with(c.will.as_deref(), &c.label, s)),
         None => c.will.clone(),
     });
     p.set_loss(loss);
     // A reason covers only the findings the dialog showed.
+    crate::promotion::unchanged(p, &source)?;
     overrides::as_shown(p, &c.label, found)?;
     // A record goes with its part, as a flag does.
     let was = overrides::records(p);
@@ -547,7 +711,8 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
                 .iter()
                 .any(|(a, k)| *a == r.address && *k == r.kind)
                 // Showing a warning again takes back its hide, not its looks.
-                || r.kind == "warning-hidden" && !r.edit.starts_with("Hid ")
+                || matches!(r.kind.as_str(), "warning-hidden" | "bridge")
+                    && !r.edit.starts_with("Hid ")
         })
         .cloned()
         .collect();
@@ -562,6 +727,24 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
         for r in made.iter_mut().filter(|r| r.kind == drawn::KIND) {
             r.lost = harm.keys();
             r.left = drawn::seal(&source);
+        }
+        for r in made.iter_mut().filter(|r| r.kind == crate::look::KIND) {
+            r.lost = look.as_ref().map_or_else(Vec::new, |l| l.keys.clone());
+            // Words on the screen that nobody may keep are not named, so the
+            // reason does not hold for them later.
+            let kept = seen.iter().filter(|w| !crate::secrets::holds_secret(w));
+            r.lost.extend(kept.cloned());
+            // The keys of rules 1 and 2 and of rule 3 have the same form.
+            for key in sight.iter().flat_map(|s| &s.keys) {
+                if !r.lost.contains(key) {
+                    r.lost.push(key.clone());
+                }
+            }
+            // A record that replaces one with the mark keeps it.
+            r.unseen = sight.is_some()
+                || was.iter().any(|w| {
+                    w.unseen && w.kind == r.kind && w.address == r.address && w.path == r.path
+                });
         }
         said = made
             .iter()
@@ -598,7 +781,6 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
     journal::no_links(p, files.keys().map(String::as_str).chain(kept))?;
     // `files` has Studio's own besides, which are written now.
     let modes = [modes.clone(), journal::modes(p, &files)].concat();
-    let seen = trial.is_some();
     if let Some(t) = trial {
         t.keep();
     }
@@ -608,29 +790,32 @@ pub(crate) fn commit(p: &Project, c: Change) -> Result<Outcome> {
         }
         crate::made::apply(p, &entries, !after)
     };
-    if let Err(e) = write(true) {
-        write(false)?;
-        return Err(e);
-    }
+    let was = journal::with_own(p, &files);
     let mut warning = None;
-    if ui
-        && !seen
-        && let Err(e) = check::check_ui(p, &BTreeMap::new())
-    {
-        // A file put back stays: the others changed with it go back next.
-        if revert {
-            warning = Some(crate::hand::does_not_compile(p));
-        } else {
-            write(false)?;
-            return err(would_not_build(&e));
+    journal::all_or_nothing(p, &c.label, &was, &modes, || {
+        write(true)?;
+        if ui
+            && !checked_drawing
+            && p.compiles()
+            && let Err(e) = check::check_ui(p, &BTreeMap::new())
+        {
+            // A file put back stays: the others changed with it go back next.
+            if revert {
+                warning = Some(crate::hand::does_not_compile(p));
+            } else {
+                write(false)?;
+                return Ok(Err(would_not_build(&e)));
+            }
         }
-    }
-    if joins {
-        journal::join(p, &files, &entries)?;
-    } else {
-        journal::record(p, &c.label, &files, &entries, modes)?;
-    }
-    overrides::keep_ids(p, &made)?;
+        overrides::keep_ids(p, &made)?;
+        if joins {
+            journal::join(p, &files, &entries)?;
+        } else {
+            journal::record(p, &c.label, &files, &entries, modes.clone())?;
+        }
+        Ok(Ok(()))
+    })?
+    .or_else(err)?;
     Ok(Outcome {
         overrides: said,
         counted: false,
@@ -695,14 +880,14 @@ impl Drop for Trial<'_> {
     }
 }
 
-/// A Warned edit is not made over a change of the same kind that has no
-/// reason: its record would take that change in.
-fn no_earlier_change(p: &Project, found: &[overrides::Found]) -> Result<()> {
+/// The first file of `found` that already has a change of the same kind with no
+/// reason.
+fn waiting<'a>(p: &Project, found: &'a [overrides::Found]) -> Result<Option<&'a String>> {
     if found.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let standing = overrides::standing(p)?;
-    let Some(path) = found
+    Ok(found
         .iter()
         .filter(|f| {
             // A changed mode alone is nothing a record would take in.
@@ -713,8 +898,13 @@ fn no_earlier_change(p: &Project, found: &[overrides::Found]) -> Result<()> {
                     .any(|u| u.path == f.path && u.kind == f.kind)
         })
         .map(|f| &f.path)
-        .min()
-    else {
+        .min())
+}
+
+/// A Warned edit is not made over a change of the same kind that has no
+/// reason: its record would take that change in.
+fn no_earlier_change(p: &Project, found: &[overrides::Found]) -> Result<()> {
+    let Some(path) = waiting(p, found)? else {
         return Ok(());
     };
     let start = format!("Not made: {path} already has a change with no reason given.");
@@ -866,6 +1056,9 @@ pub fn redo(p: &Project) -> Result<Outcome> {
 /// One step back or forward. When it takes a warning, a state or an amount out
 /// of sight and no reason that stands there says why, it asks for one first.
 fn step(p: &Project, back: bool) -> Result<Outcome> {
+    // One turn, with its question: no other edit comes between the step and the
+    // reason for it, or the way back.
+    let _l = journal::lock(p)?;
     let go = |back: bool| {
         if back {
             journal::undo(p)
@@ -892,17 +1085,20 @@ fn step(p: &Project, back: bool) -> Result<Outcome> {
         };
         // Redo brings the edit's own record back with it.
         let given = overrides::records(p);
-        match harmful(p, &before, &files, (&label, &will), &given) {
-            Ok(made) if made.is_empty() => {}
-            Ok(made) => {
+        let asked = || -> Result<Vec<overrides::Overridden>> {
+            let made = harmful(p, &before, &files, (&label, &will), &given)?;
+            if !made.is_empty() {
                 let mut records = overrides::records(p);
                 records.extend(made.iter().cloned());
+                overrides::keep_ids(p, &made)?;
                 if let Some(b) = list_bytes(&records)? {
                     journal::settle(p, &overrides::path(), &b)?;
                 }
-                overrides::keep_ids(p, &made)?;
-                said = overrides::said_of(&made);
             }
+            Ok(overrides::said_of(&made))
+        };
+        match asked() {
+            Ok(made) => said = made,
             Err(e) => {
                 go(!back)?;
                 return Err(e);
@@ -1032,6 +1228,19 @@ pub fn title(t: &Tree, e: usize) -> String {
     named(t, e, None)
 }
 
+/// The words `title` names an element by, before they are cut: the first text
+/// on it, or in it.
+pub(crate) fn whole_words(t: &Tree, e: usize) -> Option<String> {
+    let mut todo = std::collections::VecDeque::from([e]);
+    while let Some(x) = todo.pop_front() {
+        if let Some((_, s)) = own_texts(t, x).first() {
+            return Some(s.template.shown());
+        }
+        todo.extend(&t.elems[x].children);
+    }
+    None
+}
+
 /// The same with the words it shows right now, which say more than the source.
 pub fn named(t: &Tree, e: usize, words: Option<&str>) -> String {
     let kind = kind(t, e);
@@ -1039,14 +1248,10 @@ pub fn named(t: &Tree, e: usize, words: Option<&str>) -> String {
         return kind.into();
     }
     let ty = &t.elems[e].type_name;
-    let mut said = words
+    let said = words
         .map(|w| w.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|w| !w.is_empty());
-    let mut todo = std::collections::VecDeque::from([e]);
-    while let Some(x) = todo.pop_front().filter(|_| said.is_none()) {
-        said = own_texts(t, x).first().map(|(_, s)| s.template.shown());
-        todo.extend(&t.elems[x].children);
-    }
+        .filter(|w| !w.is_empty())
+        .or_else(|| whole_words(t, e));
     // A placeholder the program fills in reads as the plain words inside it.
     let mut short = said.unwrap_or_default().replace(['{', '}'], "");
     if short.chars().count() > 48 {
@@ -1062,6 +1267,9 @@ pub fn named(t: &Tree, e: usize, words: Option<&str>) -> String {
             .next()
             .filter(|n| v.contains('.') && n.chars().all(|c| c.is_alphanumeric() || c == '-'))
     {
+        if v == "SendBridge.lines-rest" {
+            return "Send reminder".into();
+        }
         return format!("{kind} showing its {}", n.replace('-', " "));
     }
     // A picture is called after its file.
@@ -1450,6 +1658,35 @@ fn gives_work(t: &Tree, e: usize, body: &SyntaxNode, seen: &mut HashSet<(usize, 
         })
 }
 
+/// the spec 7.4: whether `e`, a part inside it, or a part inside a component used
+/// there has a press handler that gives work to the wallet program. Inside a
+/// component used there, handing the component's own press on to where it is
+/// used does not count: the handler there is the one judged.
+fn holds_wallet_button(t: &Tree, e: usize) -> bool {
+    // The parts to look at, each with what its handlers need not follow.
+    let mut todo = vec![(e, HashSet::new())];
+    let mut used = HashSet::new();
+    while let Some((at, handed_on)) = todo.pop() {
+        for x in t.subtree(at) {
+            let gives = t.elems[x].handlers.iter().any(|h| {
+                CLICKS.contains(&h.name.as_str())
+                    && gives_work(t, x, &h.node, &mut handed_on.clone())
+            });
+            if gives {
+                return true;
+            }
+            if let Some(c) = t.comp_of(x)
+                && used.insert(c)
+            {
+                let root = t.comps[c].root;
+                let own = CLICKS.iter().map(|k| (root, (*k).to_owned()));
+                todo.push((root, own.collect()));
+            }
+        }
+    }
+    false
+}
+
 /// The same for `member` of the element `at`, wherever the skin says what it does.
 fn member_gives_work(
     t: &Tree,
@@ -1669,6 +1906,12 @@ pub(crate) fn style_target(t: &Tree, e: usize) -> Option<(usize, bool)> {
 }
 
 /// What an element says of itself, or else what its kind of part says.
+/// The weight the words of `e` are given now, as the source writes it.
+pub(crate) fn weight_of(t: &Tree, e: usize) -> Option<String> {
+    let (x, _) = style_target(t, e)?;
+    given(t, x, "font-weight")
+}
+
 fn given(t: &Tree, mut e: usize, name: &str) -> Option<String> {
     for _ in 0..8 {
         if let Some(v) = bind_text(t, e, name) {
@@ -2222,6 +2465,11 @@ pub fn find_words(t: &Tree, ix: &RustIndex, words: &str) -> Vec<TextItem> {
     out
 }
 
+/// The words that stand at the place `id` now.
+pub(crate) fn words_at(t: &Tree, ix: &RustIndex, id: &str) -> Result<String> {
+    Ok(item_of(t, ix, &all_slint(t), id)?.words)
+}
+
 /// Change the words of one text, or of every place with the same words.
 pub fn set_text(p: &Project, id: &str, words: &str, everywhere: bool) -> Result<Outcome> {
     let t = Tree::load(p)?;
@@ -2325,6 +2573,7 @@ pub fn set_text(p: &Project, id: &str, words: &str, everywhere: bool) -> Result<
         } else {
             return err("This text has changed since it was read. Pick it again.");
         }
+        c.typed.push((old.clone(), words.to_owned()));
     }
     c.words = Some((old.clone(), words.to_owned()));
     for (f, e) in slint_edits {
@@ -2542,6 +2791,7 @@ pub fn add_placeholder(
         t.address(e),
     );
     c.on = Some(t.address(x));
+    c.typed.push((String::new(), words.to_owned()));
     c.will = Some(format!("This adds the placeholder “{words}”."));
     let file = t.elems[x].file.clone();
     if shared_funds_words(p, &t, x)? {
@@ -2718,6 +2968,10 @@ pub fn hide_seen(
         name: name.clone(),
         texts: said,
     });
+    // the spec 7.4: a wallet button is not taken off an original screen unasked.
+    if !crate::yours::on_yours(&t, e) && holds_wallet_button(&t, e) {
+        c.own.push((t.base.ui_rel(&el.file), "bridge"));
+    }
     if flag.is_some() && !crate::yours::on_yours(&t, e) {
         c.own.push((t.base.ui_rel(&el.file), "warning-hidden"));
     } else if let Some(text) = flag {
@@ -2798,6 +3052,7 @@ pub fn show(p: &Project, address: &str) -> Result<Outcome> {
     let mut c = Change::new(format!("Showed {} again", title(&t, e)), address.clone());
     c.drop_flags
         .push((address.clone(), "warning-hidden".into()));
+    c.drop_flags.push((address.clone(), "bridge".into()));
     c.drop_hides.push(address);
     match marker_hidden(el, &t) {
         None => return err("Studio did not hide this, so there is nothing to show again."),
@@ -3167,7 +3422,17 @@ pub fn set_style_seen(
     // Any look of a warning: no list of the looks that take it away is whole.
     let elsewhere = !crate::yours::on_yours(&t, x) && others.iter().any(|o| flags::warns(o));
     if elsewhere || flags::warns_where_used(&t, x, shown) {
-        c.own.push((t.base.ui_rel(&file), "warning-hidden"));
+        c.own.push((t.base.ui_rel(&file), crate::look::KIND));
+        // What a reason for it names: a reason that names no warning holds for none.
+        // Also by the source alone, so that a reason given where the screen's
+        // words were known holds where they are not (a terminal, `may`).
+        c.seen = flags::hidden_with(&t, x, &[], &[]);
+        c.seen.extend(flags::hidden_with(&t, x, shown, others));
+        c.seen
+            .extend(others.iter().filter(|o| flags::warns(o)).cloned());
+        let on = shown.iter().filter(|s| flags::seen(&t, s).is_some());
+        c.seen.extend(on.map(|s| s.text.clone()));
+        c.screen = shown.to_vec();
     }
     commit(p, c)
 }
@@ -3178,7 +3443,8 @@ pub fn set_style_seen(
 fn over_a_warning(p: &Project, t: &Tree, c: &mut Change, holder: usize, art: Option<usize>) {
     let given = art.is_some_and(|a| {
         let a = t.address(a);
-        (overrides::records(p).iter()).any(|r| r.kind == "warning-hidden" && r.address == a)
+        (crate::reasons::standing(overrides::records(p), p.who()).iter())
+            .any(|r| overrides::of_part(r, "warning-hidden", &[&a]))
     });
     if !given && lay(t, holder) == Lay::Free && flags::warns_where_used(t, holder, &[]) {
         c.own
@@ -3910,6 +4176,7 @@ pub fn note(p: &Project, address: &str, words: &str) -> Result<Outcome> {
     p.writable()?;
     let mut all = notes(p);
     let words = words.trim();
+    crate::secrets::keep(words)?;
     let label = if words.is_empty() {
         let n = all.len();
         all.retain(|x| x.address != address);
@@ -3928,4 +4195,23 @@ pub fn note(p: &Project, address: &str, words: &str) -> Result<Outcome> {
     let mut c = Change::new(label, address);
     c.notes = Some(all);
     commit(p, c)
+}
+
+#[cfg(test)]
+mod hidden_tests {
+    use super::*;
+
+    /// A hide with no address takes no part out of a check.
+    #[test]
+    fn a_hide_with_no_address_holds_no_part() {
+        assert!(!within("wallet.slint#RingCard/7", ""));
+        assert!(within(
+            "wallet.slint#RingCard/7.0",
+            "wallet.slint#RingCard/7"
+        ));
+        assert!(!within(
+            "wallet.slint#RingCard/70",
+            "wallet.slint#RingCard/7"
+        ));
+    }
 }

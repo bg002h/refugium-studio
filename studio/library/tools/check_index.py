@@ -4,9 +4,12 @@ Needs: resvg (env RESVG), magick."""
 import json, os, re, subprocess, sys, hashlib, tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
+import os as _env
+LIB_CACHE = Path(_env.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "refugium-studio/library"
+LIB_CACHE.mkdir(parents=True, exist_ok=True)
 
 LIB = Path(__file__).resolve().parent.parent
-RESVG = os.environ.get("RESVG", "/scratch/cache/studio-lib-tools/r/bin/resvg")
+RESVG = os.environ.get("RESVG", "resvg")
 errs = []
 def err(m): errs.append(m)
 
@@ -14,7 +17,7 @@ idx = json.loads((LIB / "index.json").read_text())
 KEYS = {"id", "name", "kind", "group", "source", "file", "thumb", "recolor", "older"}
 ids, seen_files, hashes = set(), set(), {}
 BAD = [r"var\(", r"currentColor", r"<foreignObject", r"<text\b", r"font-family", r"<style\b", r"<image\b", r"\bclass="]
-tmp = Path(tempfile.mkdtemp(prefix="libchk", dir=os.environ.get("TMPDIR_LIB", "/scratch/cache/studio-lib-tools")))
+tmp = Path(tempfile.mkdtemp(prefix="libchk", dir=os.environ.get("TMPDIR_LIB", str(LIB_CACHE))))
 
 def render(f):
     out = tmp / "r.png"

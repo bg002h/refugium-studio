@@ -8,7 +8,12 @@ export struct WayRow { on: string, control: string, how: string, address: string
 export struct LineRow { text: string, address: string, small: string }
 // One line of "Needs a decision", with the buttons it has.
 export struct NeedRow { text: string, path: string, address: string, keep: bool, back: bool, core: bool }
-export struct TextRow { core: bool, id: string, words: string, when: string, place: string, program: bool, places: [LineRow], count: int, unsure: bool, values: string }
+export struct WishRow { id: string, text: string, open: bool, address: string, screen: string }
+export struct TextRow { core: bool, id: string, words: string, when: string, place: string, program: bool, places: [LineRow], count: int, unsure: bool, values: string, all-core: bool }
+// A line of "would this need a reason?", and its colour.
+export struct MayLine { text: string, tone: int }
+// Above a words box, and beside each of its places.
+export struct MayWords { lines: [MayLine], places: [MayLine] }
 // One name in the line of parts around the selected one.
 export struct Crumb { text: string, address: string, current: bool }
 export struct ArtRow { id: string, name: string, thumb: image, older: bool, group: string, picked: bool }
@@ -53,6 +58,17 @@ export global Studio {
     pure callback why-not(string) -> string;
     callback ask-made();
     callback ask-cancelled();
+    // Who is working: the line at the top, and the question.
+    in property <string> working;
+    in property <bool> asking-who;
+    in property <string> who-title;
+    in property <string> who-text;
+    in property <string> who-box;
+    // The name kept from before; empty when there is none.
+    in property <string> who-remembered;
+    in-out property <string> who-name;
+    pure callback name-why-not(string) -> string;
+    callback who-is(bool, string);
     // Review
     in property <[NeedRow]> needs;
     in property <[LineRow]> overrides;
@@ -91,6 +107,21 @@ export global Studio {
     in property <string> screen-instead;
     in property <bool> screen-empty;
     in-out property <string> screen-note;
+    // “Ask for this here”: a box and a list for the part, and for the screen.
+    in-out property <string> wish-words;
+    in-out property <string> screen-wish-words;
+    in property <[WishRow]> part-wishes;
+    in property <[WishRow]> screen-wishes;
+    in property <[WishRow]> review-wishes;
+    in property <bool> part-wish-funds;
+    in property <bool> screen-wish-funds;
+    in property <string> wishes-error;
+    // Of the screen (else the part): ask for the words; change the wish's words.
+    callback ask-wish(bool);
+    callback change-wish(bool, string);
+    // 0: it is done, 1: take it back, 2: ask again.
+    callback mark-wish(string, int);
+    callback go-wish(string, string);
     callback save-screen-note(string);
     callback go-way(string);
     // Selected part
@@ -113,6 +144,15 @@ export global Studio {
     in property <[TextRow]> texts;
     in property <string> unknown;
     callback set-text(string, string, bool);
+    // What `may` says of each control of the Part tab (empty: no label).
+    in property <[MayWords]> may-words;
+    in property <[MayWords]> may-holders;
+    in property <[MayLine]> may-hide;
+    in property <[MayLine]> may-look;
+    in property <[MayLine]> may-wire;
+    // The line "Details", closed at first and remembered until Studio ends.
+    in-out property <bool> details;
+    callback target-chosen();
     // An input field's placeholder.
     in property <bool> has-placeholder;
     in property <[TextRow]> placeholders;
@@ -139,6 +179,7 @@ export global Studio {
     callback set-style(string, int, int, string, int, bool);
     in property <bool> has-button;
     in property <string> button-does;
+    in property <string> button-details;
     in property <[string]> targets;
     in-out property <int> target;
     callback wire(int);
@@ -206,13 +247,42 @@ export global Studio {
     in property <[LineRow]> notes;
     in property <[LineRow]> edits;
     callback go-part(string);
+    // Reasons
+    in property <string> reason-count;
+    in property <int> reason-list;
+    in property <[string]> reason-rows;
+    in property <int> reason-chosen;
+    // The first button: what Return does; none where there is nothing to do.
+    in property <string> reason-first;
+    in property <bool> reason-agent;
+    in property <bool> reason-has-part;
+    // T-88, for a group.
+    in property <string> reason-place;
+    in property <image> reason-before;
+    in property <image> reason-now;
+    in property <bool> reason-has-before;
+    in property <bool> reason-has-now;
+    in property <[string]> reason-picture-lines;
+    in property <[string]> reason-log;
+    in property <[string]> reason-files;
+    // Counts up when the rows are to have the keyboard again.
+    in property <int> reason-focus;
+    callback reasons-opened();
+    callback reason-key(string);
+    callback reason-list-chosen(int);
+    callback reason-row-chosen(int);
     // Handing over: the to-do list and work orders.
     in property <bool> tried;
     in property <string> tried-text;
     in property <string> export-text;
+    in property <string> changed-text;
+    in property <bool> changing;
+    callback show-changed();
     in property <bool> exporting;
-    callback export-todo(string);
-    callback export-work-order(string);
+    // What stops the hand-over, a line each; a reason's line has its ID.
+    in property <[LineRow]> hand-lines;
+    callback hand-over(string);
+    callback go-reason(string);
     // Versions
     in property <[VersionRow]> versions;
     in property <string> compare-text;
@@ -318,22 +388,26 @@ component Scroller inherits ScrollView {
 
 component ScreenLine inherits Rectangle {
     in property <ScreenRow> item;
-    property <bool> screen: item.kind != "head" && item.kind != "hint";
+    property <bool> screen: item.kind != "head" && item.kind != "hint" && item.kind != "fold";
+    // A screen, or the row the old pages stand under.
+    property <bool> press: root.screen || item.kind == "fold";
     height: 44px;
-    background: item.current ? #24486e : root.screen && (t.has-hover || f.has-focus) ? Ink.raised : transparent;
+    background: item.current ? #24486e : root.press && (t.has-hover || f.has-focus) ? Ink.raised : transparent;
     border-radius: 6px;
     accessible-role: list-item;
     accessible-label: item.title;
-    accessible-action-default => { if (root.screen) { Studio.go(item.id); } }
+    accessible-action-default => { if (root.press) { Studio.go(item.id); } }
     f := FocusScope {
+        enabled: root.press;
         key-pressed(e) => {
             if (e.text == " " || e.text == Key.Return) { Studio.go(item.id); return accept; }
             reject
         }
     }
-    t := TouchArea { enabled: root.screen; clicked => { Studio.go(item.id); } }
+    t := TouchArea { enabled: root.press; clicked => { Studio.go(item.id); } }
     if item.kind == "head": Text { x: 4px; text: item.title; color: Ink.blue; font-size: 14px; font-weight: 700; vertical-alignment: bottom; height: parent.height - 6px; }
     if item.kind == "hint": Text { x: 8px; width: parent.width - 16px; text: item.title; color: Ink.soft; font-size: 12px; wrap: word-wrap; vertical-alignment: center; }
+    if item.kind == "fold": Text { accessible-role: none; x: 8px; text: item.title; color: Ink.soft; font-size: 13px; vertical-alignment: center; height: parent.height; }
     if root.screen: VerticalLayout {
         padding-left: item.kind == "main" ? 8px : 22px;
         padding-right: 8px;
@@ -393,8 +467,33 @@ component Thumb inherits Rectangle {
     }
 }
 
+component MayLabel inherits Text {
+    in property <MayLine> line;
+    text: line.text;
+    color: line.tone == 0 ? Ink.green : line.tone == 1 ? Ink.amber : line.tone == 2 ? Ink.blue : Ink.soft;
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
+// File names, line numbers and addresses stand under this line.
+component Details inherits Rectangle {
+    height: 20px;
+    accessible-role: button;
+    accessible-label: "Details";
+    accessible-action-default => { Studio.details = !Studio.details; }
+    f := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { Studio.details = !Studio.details; return accept; }
+            reject
+        }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { Studio.details = !Studio.details; } }
+    Text { width: 100%; height: 100%; text: (Studio.details ? "▾ " : "▸ ") + "Details"; color: f.has-focus ? Ink.text : Ink.soft; font-size: 12px; vertical-alignment: center; }
+}
+
 component TextCard inherits Card {
     in property <TextRow> item;
+    in property <MayWords> may;
     in property <bool> first: false;
     in property <int> ping: Studio.words-ping;
     changed ping => { if (root.first) { edit.focus(); } }
@@ -403,31 +502,45 @@ component TextCard inherits Card {
         text: "These words live in the wallet's core, and Studio never changes the core. Type the words you want: the button writes a core work order for the wallet team, and the app stays as it is.";
         color: Ink.amber;
     }
+    if item.all-core: Soft { text: "Every place with these words is in the wallet's core."; color: Ink.blue; }
     edit := TextEdit {
         height: 76px;
         text: item.words;
         wrap: word-wrap;
         enabled: !Studio.busy;
     }
+    // Reserve room for the two answers while Studio looks. Even at a
+    // narrow width extra wrapped lines grow away from the typing field.
+    VerticalLayout {
+        min-height: item.count > 0 ? 64px : 18px;
+        alignment: start;
+        spacing: 4px;
+        for l in root.may.lines: MayLabel { line: l; }
+    }
     if item.values != "": Soft { text: "The app fills in " + item.values + ". Keep it in the text."; }
     property <string> why: Studio.busy ? Studio.wait() : edit.text == item.words ? "type other words in the box first." : "";
-    if item.unsure: Soft {
+    if item.unsure && !item.all-core: Soft {
         text: "Studio cannot tell which of these places shows here. Choose one, or change them all:";
         color: Ink.amber;
     }
-    if item.unsure: VerticalLayout {
+    if item.unsure && !item.all-core: VerticalLayout {
         spacing: 6px;
-        for p in item.places: HorizontalLayout {
+        for p[i] in item.places: HorizontalLayout {
             spacing: 8px;
             VerticalLayout { alignment: center; Act { text: "Change this one"; why: root.why; clicked => { Studio.set-text(p.address, edit.text, false); } } }
-            VerticalLayout { horizontal-stretch: 1; alignment: center; Soft { text: p.text; } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Soft { text: p.text; }
+                if i < root.may.places.length: MayLabel { line: root.may.places[i]; }
+            }
         }
     }
     Row {
-        if !item.unsure: Act {
+        if !item.unsure || item.all-core: Act {
             text: item.core ? "Write a core work order" : item.count > 0 ? "Change it here" : "Change the words";
             why: root.why;
-            clicked => { Studio.set-text(item.id, edit.text, false); }
+            clicked => { Studio.set-text(item.unsure ? item.places[0].address : item.id, edit.text, false); }
         }
         if item.count > 0 && !item.core: Act {
             text: item.unsure ? "Change them all (" + item.count + " places)" : "Change it everywhere (" + (item.count + 1) + " places)";
@@ -435,8 +548,10 @@ component TextCard inherits Card {
             clicked => { Studio.set-text(item.id, edit.text, true); }
         }
     }
-    Soft { text: (item.unsure ? "" : item.place) + (item.program && !item.core ? "\nSet by the program: the app restarts after a change (some seconds)." : ""); }
-    if item.count > 0 && !item.unsure: VerticalLayout {
+    if item.program && !item.core: Soft { text: "Set by the program: the app restarts after a change (some seconds)."; }
+    if !item.unsure: Details { }
+    if Studio.details && !item.unsure: Soft { text: item.place; }
+    if Studio.details && item.count > 0 && !item.unsure && !item.all-core: VerticalLayout {
         Soft { text: "The same words are also in:"; }
         for p in item.places: Soft { text: p.text; }
     }
@@ -496,6 +611,28 @@ component Lines inherits VerticalLayout {
     }
 }
 
+// T-42 to T-44. `whole`: of the screen, not of the selected part.
+component WishCard inherits Card {
+    in property <bool> whole;
+    title: "Ask for this here";
+    Soft { text: "Write what you want here that Studio cannot do, such as “a green button”. It goes on the page “What I changed” and into the hand-over."; }
+    if root.whole ? Studio.screen-wish-funds : Studio.part-wish-funds: Words { text: "funds screen: review by the wallet team, Studio changes look only"; color: Ink.amber; }
+    if root.whole: TextEdit { height: 50px; text <=> Studio.screen-wish-words; wrap: word-wrap; }
+    if !root.whole: TextEdit { height: 50px; text <=> Studio.wish-words; wrap: word-wrap; }
+    Row { Act { text: "Ask for it"; why: Studio.wait(); clicked => { Studio.ask-wish(root.whole); } } }
+    if Studio.wishes-error != "": Words { text: Studio.wishes-error; color: Ink.amber; }
+    for w in root.whole ? Studio.screen-wishes : Studio.part-wishes: VerticalLayout {
+        spacing: 4px;
+        Words { text: w.text; }
+        Row {
+            if w.open: Act { text: "Change it"; why: Studio.wait(); clicked => { Studio.change-wish(root.whole, w.id); } }
+            if w.open: Act { text: "It is done"; why: Studio.wait(); clicked => { Studio.mark-wish(w.id, 0); } }
+            if w.open: Act { text: "Take it back"; why: Studio.wait(); clicked => { Studio.mark-wish(w.id, 1); } }
+            if !w.open: Act { text: "Ask again"; why: Studio.wait(); clicked => { Studio.mark-wish(w.id, 2); } }
+        }
+    }
+}
+
 component PartTab inherits Scroller {
     VerticalLayout {
         alignment: start;
@@ -518,7 +655,9 @@ component PartTab inherits Scroller {
                     CrumbLine { item: c; }
                 }
             }
-            Soft { text: Studio.part-place + (Studio.part-order == "" ? "" : "\nNumber " + Studio.part-order); }
+            Details { }
+            if Studio.details: Soft { text: Studio.part-place; }
+            if Studio.part-order != "": Soft { text: "Number " + Studio.part-order; }
             if Studio.part-shared != "": Soft { text: Studio.part-shared + "."; color: Ink.amber; }
             Row {
                 Button { text: "Part around it"; clicked => { Studio.step("Left"); } }
@@ -533,10 +672,11 @@ component PartTab inherits Scroller {
                 Act { text: "Move later"; why: Studio.busy ? Studio.wait() : Studio.part-order == "" ? "this part is not in a row or a column, so it has no place to change." : ""; clicked => { Studio.later(); } }
                 Act { text: "Delete"; why: Studio.busy ? Studio.wait() : Studio.part-why-not; clicked => { Studio.delete-part(); } }
             }
+            for l in Studio.may-hide: MayLabel { line: l; }
             if Studio.part-why-not != "": Soft { text: Studio.part-why-not; }
             if !Studio.screen-yours && Studio.screen-why-not != "": Row { Act { text: "Make a copy to change its parts"; why: Studio.wait(); clicked => { Studio.copy-screen(""); } } }
             if Studio.part-yours: Soft { text: "To add a piece next to this part, open the Add tab (Ctrl+6)."; }
-            if Studio.part-warning != "": Soft { text: "This text is a warning or a refusal (" + Studio.part-warning + "). Hiding or rewording it is allowed and gets a flag."; color: Ink.amber; }
+            if Studio.part-warning != "": Soft { text: "This text is a warning or a refusal (" + Studio.part-warning + ")."; color: Ink.amber; }
             if Studio.part-holds != "": Soft { text: Studio.part-holds; color: Ink.amber; }
             for f in Studio.part-flags: VerticalLayout {
                 Soft { text: "Flag: " + f.text; color: Ink.amber; }
@@ -545,13 +685,13 @@ component PartTab inherits Scroller {
         }
         if Studio.has-part && (Studio.texts.length > 0 || Studio.unknown != ""): Card {
             title: "Words";
-            for t[i] in Studio.texts: TextCard { item: t; first: i == 0; background: Ink.ground; }
+            for t[i] in Studio.texts: TextCard { item: t; may: Studio.may-words[i]; first: i == 0; background: Ink.ground; }
             if Studio.unknown != "": Soft { text: "Not editable here (Studio did not find these words in the source: they are put together by the program or come from data):\n" + Studio.unknown; }
         }
         if Studio.has-part && Studio.has-placeholder: Card {
             title: "Placeholder (the grey words in the empty field)";
             if Studio.placeholder-shared != "": Soft { text: "It is kept in a shared part. " + Studio.placeholder-shared + "."; color: Ink.amber; }
-            for t in Studio.placeholders: TextCard { item: t; background: Ink.ground; }
+            for t[i] in Studio.placeholders: TextCard { item: t; may: Studio.may-holders[i]; background: Ink.ground; }
             if Studio.placeholder-says != "": Words { text: Studio.placeholder-says; }
             if Studio.placeholder-add: HorizontalLayout {
                 spacing: 8px;
@@ -581,6 +721,7 @@ component PartTab inherits Scroller {
                 VerticalLayout { alignment: center; Words { text: "or number"; } }
                 LineEdit { width: 110px; text <=> Studio.style-hex; accessible-label: "Colour number"; }
             }
+            for l in Studio.may-look: MayLabel { line: l; }
             Row {
                 Act {
                     text: Studio.style-all ? "Change it everywhere" : "Change the look";
@@ -591,7 +732,11 @@ component PartTab inherits Scroller {
         }
         if Studio.has-part && Studio.has-button: Card {
             title: "What the button does";
+            property <int> chosen: Studio.target;
+            changed chosen => { Studio.target-chosen(); }
             Words { text: Studio.button-does; }
+            if Studio.button-details != "": Details { }
+            if Studio.details && Studio.button-details != "": Soft { text: Studio.button-details; }
             HorizontalLayout {
                 spacing: 8px;
                 // Home and End go to the first and the last screen in the list.
@@ -614,6 +759,7 @@ component PartTab inherits Scroller {
                 }
                 Act { text: "Make it open this"; why: Studio.busy ? Studio.wait() : Studio.target <= 0 ? "choose another screen in the list first." : ""; clicked => { Studio.wire(Studio.target); } }
             }
+            for l in Studio.may-wire: MayLabel { line: l; }
         }
         if Studio.has-part && Studio.has-art: Card {
             title: Studio.art-kind;
@@ -641,11 +787,13 @@ component PartTab inherits Scroller {
                 Act { text: "↓"; why: Studio.wait(); clicked => { Studio.nudge(0, 10); } }
             }
         }
+        if Studio.has-part: WishCard { }
         if Studio.has-part: Card {
             title: "Note on this part";
             TextEdit { height: 60px; text <=> Studio.part-note; wrap: word-wrap; }
             Row { Act { text: "Save the note"; why: Studio.wait(); clicked => { Studio.save-part-note(Studio.part-note); } } }
         }
+        if Studio.has-part: Soft { text: "Studio also looks at the result. It asks why when a warning, a state, an amount or a date can no longer be seen."; }
     }
 }
 
@@ -823,6 +971,7 @@ component ScreenTab inherits Scroller {
                 Act { text: "Make a copy"; why: Studio.wait(); clicked => { Studio.copy-screen(Studio.copy-name); } }
             }
         }
+        if !Studio.screen-empty: WishCard { whole: true; }
         Card {
             title: "Note on this screen";
             TextEdit { height: 70px; text <=> Studio.screen-note; wrap: word-wrap; }
@@ -853,29 +1002,195 @@ component ReviewTab inherits Scroller {
             }
         }
         Card {
+            title: "What I changed";
+            Soft { text: "One page with every change in plain words and a picture before and after. It opens in your browser and needs no network."; }
+            Row {
+                Act { text: "Show what I changed"; why: Studio.changing ? "an export is being written." : ""; clicked => { Studio.show-changed(); } }
+            }
+            if Studio.changed-text != "": Words { width: root.room; text: Studio.changed-text; }
+        }
+        Card {
             title: "Hand it over";
             Words { text: Studio.tried-text; color: Studio.tried ? Ink.green : Ink.amber; }
-            Soft { text: "The to-do list is every part of Your screens with no code behind it: what each should do, where it is, and a picture. A work order turns a redesigned copy of an original screen into “make the original look like this, keep its code”. Both are written under the project, in studio-exports, in a folder named by the date and the name below."; }
+            Soft { text: "Everything the wallet team needs, in one folder: what you changed with pictures, what you ask for, what needs code, and every reason with who gave it."; }
             HorizontalLayout {
                 spacing: 8px;
-                export-name := LineEdit { horizontal-stretch: 1; placeholder-text: "A name, or none for “to-do” or “… work order”"; }
+                export-name := LineEdit { horizontal-stretch: 1; placeholder-text: "A name, or none for “hand-over”"; }
             }
             Row {
-                Act { text: "Export the to-do list"; why: Studio.exporting ? "an export is being written." : ""; clicked => { Studio.export-todo(export-name.text); } }
-                Act {
-                    text: "Export a work order for this screen";
-                    why: Studio.exporting ? "an export is being written." : !Studio.screen-yours || Studio.copy-of == "" ? "this screen is not a copy of an original screen. Make a copy of an original, change it, then export its work order." : "";
-                    clicked => { Studio.export-work-order(export-name.text); }
-                }
+                Act { text: "Hand it over"; why: Studio.exporting ? "an export is being written." : ""; clicked => { Studio.hand-over(export-name.text); } }
             }
-            if Studio.export-text != "": Words { text: Studio.export-text; }
+            if Studio.export-text != "": Words { width: root.room; text: Studio.export-text; }
+            for l in Studio.hand-lines: VerticalLayout {
+                spacing: 4px;
+                Words { width: root.room; text: l.text; }
+                if l.address != "": Row { Button { text: "Go to it"; clicked => { Studio.go-reason(l.address); } } }
+            }
         }
-        Card { title: "Flags"; Lines { room: root.room; rows: Studio.flags; empty: "Nothing is flagged."; chosen(a) => { Studio.go-part(a); } } }
-        Card { title: "Overrides"; Lines { room: root.room; rows: Studio.overrides; chosen(a) => { Studio.go-part(a); } } }
-        Card { title: "Core work orders"; Lines { room: root.room; rows: Studio.orders; chosen(a) => { Studio.go-part(a); } } }
+        Card { title: "Other flags"; Lines { room: root.room; rows: Studio.flags; empty: "No other flags."; chosen(a) => { Studio.go-part(a); } } }
+        Card {
+            title: "Reasons";
+            for r in Studio.overrides: Words { width: root.room; text: r.text; }
+            Row { Button { text: "Open Reasons"; clicked => { Studio.tab = 6; } } }
+        }
+        if Studio.review-wishes.length > 0 || Studio.wishes-error != "": Card {
+            title: "Wishes";
+            if Studio.wishes-error != "": Words { width: root.room; text: Studio.wishes-error; color: Ink.amber; }
+            for w in Studio.review-wishes: VerticalLayout {
+                spacing: 4px;
+                Words { width: root.room; text: w.text; }
+                if w.address != "": Row { Button { text: "Go to it"; clicked => { Studio.go-wish(w.address, w.screen); } } }
+            }
+        }
+        Card { title: "Core work orders";Lines { room: root.room; rows: Studio.orders; chosen(a) => { Studio.go-part(a); } } }
         Card { title: "Hidden parts"; Lines { room: root.room; rows: Studio.hidden; empty: "Nothing is hidden."; action: "Show"; acted(a) => { Studio.show(a); } } }
         Card { title: "Notes"; Lines { room: root.room; rows: Studio.notes; empty: "There are no notes."; chosen(a) => { Studio.go-part(a); } } }
         Card { title: "Edits so far, newest first"; Lines { room: root.room; rows: Studio.edits; empty: "Nothing is edited yet."; } }
+    }
+}
+
+component ReasonLine inherits Rectangle {
+    in property <string> text;
+    in property <bool> chosen;
+    callback clicked();
+    height: max(30px, said.preferred-height + 10px);
+    background: root.chosen ? Ink.raised : t.has-hover ? Ink.panel : transparent;
+    border-radius: 6px;
+    border-width: root.chosen ? 1px : 0px;
+    border-color: Ink.blue;
+    accessible-role: list-item;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    said := Words { x: 8px; y: 5px; width: root.width - 16px; text: root.text; accessible-role: none; }
+    t := TouchArea { clicked => { root.clicked(); } }
+}
+
+// One picture of the two, under its words.
+component ReasonPicture inherits VerticalLayout {
+    in property <string> caption;
+    in property <image> picture;
+    in property <length> wide;
+    alignment: start;
+    spacing: 4px;
+    Soft { text: root.caption; width: root.wide; }
+    Image {
+        source: root.picture;
+        width: root.wide;
+        height: root.picture.width > 0 ? root.wide * root.picture.height / root.picture.width : 0px;
+    }
+}
+
+component ReasonsTab inherits VerticalLayout {
+    padding: 10px;
+    spacing: 8px;
+    property <length> room: self.width - 20px - 14px;
+    property <int> ping: Studio.reason-focus;
+    init => { Studio.reasons-opened(); }
+    changed ping => { keys.focus(); }
+    keys := FocusScope {
+        height: 0px;
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.modifiers.control || e.modifiers.alt) { return reject; }
+            if (e.text == Key.Return) {
+                // A key held down is one key.
+                if (!e.repeat) { Studio.reason-key("return"); }
+                return accept;
+            }
+            if (e.text == Key.UpArrow) { Studio.reason-key("up"); return accept; }
+            if (e.text == Key.DownArrow) { Studio.reason-key("down"); return accept; }
+            if (e.text == Key.LeftArrow) { Studio.reason-key("left"); return accept; }
+            if (e.text == Key.RightArrow) { Studio.reason-key("right"); return accept; }
+            if (e.text == Key.Home) { Studio.reason-key("home"); return accept; }
+            if (e.text == Key.End) { Studio.reason-key("end"); return accept; }
+            if (e.text == "e" || e.text == "E") { Studio.reason-key("e"); return accept; }
+            if (e.text == "g" || e.text == "G") { Studio.reason-key("g"); return accept; }
+            if (e.text == "f" || e.text == "F") { Studio.reason-key("f"); return accept; }
+            reject
+        }
+    }
+    Words { text: Studio.reason-count; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 4px;
+        Button { text: "By an agent, all"; primary: Studio.reason-list == 0; clicked => { Studio.reason-list-chosen(0); } }
+        Button { text: "To confirm"; primary: Studio.reason-list == 1; clicked => { Studio.reason-list-chosen(1); } }
+        Button { text: "Confirmed"; primary: Studio.reason-list == 2; clicked => { Studio.reason-list-chosen(2); } }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 4px;
+        Button { text: "Not looked at a second time"; primary: Studio.reason-list == 3; clicked => { Studio.reason-list-chosen(3); } }
+        Button { text: "Everyone's"; primary: Studio.reason-list == 4; clicked => { Studio.reason-list-chosen(4); } }
+    }
+    if Studio.reason-rows.length == 0: Soft { text: "No reason in this list."; }
+    list := Scroller {
+        height: min(root.height * 0.3, rows.preferred-height);
+        rows := VerticalLayout {
+            alignment: start;
+            padding-right: 14px;
+            spacing: 2px;
+            for r[i] in Studio.reason-rows: ReasonLine {
+                property <bool> on: Studio.reason-chosen == i;
+                text: r;
+                chosen: self.on;
+                width: root.room;
+                // The chosen row stays in sight.
+                changed on => {
+                    if (self.on && self.y + list.content-y < 0px) { list.content-y = -self.y; }
+                    if (self.on && self.y + self.height + list.content-y > list.height) { list.content-y = list.height - self.y - self.height; }
+                }
+                clicked => { Studio.reason-row-chosen(i); }
+            }
+        }
+    }
+    if Studio.reason-agent && Studio.reason-first != "": Soft {
+        text: "Only a person can confirm a reason or look at it a second time.";
+        color: Ink.amber;
+    }
+    if Studio.reason-rows.length > 0: HorizontalLayout {
+        alignment: start;
+        spacing: 4px;
+        // Held down, Return goes on to `keys`, where it is one key.
+        if Studio.reason-first != "": Button {
+            text: Studio.reason-first;
+            primary: !Studio.reason-agent;
+            enabled: !Studio.reason-agent;
+            clicked => { keys.focus(); Studio.reason-key("return"); }
+        }
+        Button { text: "Change the reason (E)"; clicked => { Studio.reason-key("e"); } }
+        if Studio.reason-has-part: Button { text: "Go to it (G)"; clicked => { Studio.reason-key("g"); } }
+        Button { text: "Next list (F)"; clicked => { Studio.reason-key("f"); } }
+    }
+    if Studio.reason-rows.length == 0: HorizontalLayout {
+        alignment: start;
+        Button { text: "Next list (F)"; clicked => { Studio.reason-key("f"); } }
+    }
+    Scroller {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            padding-right: 14px;
+            spacing: 6px;
+            if Studio.reason-place != "": Words { width: root.room; text: Studio.reason-place; }
+            if Studio.reason-place != "": HorizontalLayout {
+                alignment: start;
+                spacing: 4px;
+                Button { text: "Before (Left)"; clicked => { Studio.reason-key("left"); } }
+                Button { text: "Next (Right)"; clicked => { Studio.reason-key("right"); } }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                if Studio.reason-has-before: ReasonPicture { caption: "Before: as the wallet has it"; picture: Studio.reason-before; wide: (root.room - 8px) / 2; }
+                if Studio.reason-has-now: ReasonPicture { caption: "Now"; picture: Studio.reason-now; wide: (root.room - 8px) / 2; }
+            }
+            for l in Studio.reason-picture-lines: Soft { width: root.room; text: l; }
+            for l in Studio.reason-log: Soft { width: root.room; text: l; }
+            for f in Studio.reason-files: Soft { width: root.room; text: f; }
+        }
     }
 }
 
@@ -990,6 +1305,50 @@ component Ask inherits Rectangle {
     }
 }
 
+// Asked before the first reason: the same look as the question above.
+component WhoAsk inherits Rectangle {
+    property <string> short: Studio.name-why-not(Studio.who-name);
+    background: #000000c0;
+    TouchArea { }
+    Rectangle {
+        width: min(600px, parent.width - 24px);
+        height: box.preferred-height;
+        background: Ink.panel;
+        border-color: Ink.line;
+        border-width: 1px;
+        border-radius: 8px;
+        box := VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            Text { text: Studio.who-title; color: Ink.text; font-size: 18px; font-weight: 700; }
+            Words { text: Studio.who-text; }
+            VerticalLayout {
+                spacing: 4px;
+                Soft { text: Studio.who-box; }
+                LineEdit {
+                    text <=> Studio.who-name;
+                    accessible-label: Studio.who-box;
+                    init => { self.focus(); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                if Studio.who-remembered != "": Button {
+                    text: "I am " + Studio.who-remembered;
+                    primary: true;
+                    clicked => { Studio.who-is(true, Studio.who-remembered); }
+                }
+                Button { text: "I am a person"; enabled: root.short == ""; clicked => { Studio.who-is(true, Studio.who-name); } }
+                Button { text: "I am an agent"; enabled: root.short == ""; clicked => { Studio.who-is(false, Studio.who-name); } }
+                Button { text: "Cancel"; clicked => { Studio.ask-cancelled(); } }
+            }
+            // Its place is kept, so that nothing moves as the name is typed.
+            Soft { text: root.short == "" ? " " : root.short; }
+        }
+    }
+}
+
 export component StudioWindow inherits Window {
     in property <string> window-title: "Refugium Studio";
     title: root.window-title;
@@ -1018,6 +1377,7 @@ export component StudioWindow inherits Window {
                         view := ComboBox { width: 110px; model: ["Map", "Guided", "Register", "Cards"]; selected(v) => { Studio.look(v, ""); } }
                         VerticalLayout { alignment: center; Soft { text: "Colours"; } }
                         ComboBox { width: 120px; model: ["Midnight", "Paper"]; selected(v) => { Studio.look("", v); } }
+                        VerticalLayout { alignment: center; Soft { text: Studio.working; wrap: no-wrap; overflow: elide; } }
                         Button { text: "Restart the app"; clicked => { Studio.restart-app(); } }
                     }
                     // What happened as the project was opened, whole.
@@ -1100,6 +1460,7 @@ export component StudioWindow inherits Window {
                         Tab { label: "Review"; index: 3; }
                         Tab { label: "Versions"; index: 4; }
                         Tab { label: "Add"; index: 5; }
+                        Tab { label: "Reasons"; index: 6; }
                     }
                     Rectangle {
                         vertical-stretch: 1;
@@ -1109,10 +1470,12 @@ export component StudioWindow inherits Window {
                         if Studio.tab == 3: ReviewTab { }
                         if Studio.tab == 4: VersionTab { }
                         if Studio.tab == 5: AddTab { }
+                        if Studio.tab == 6: ReasonsTab { }
                     }
                 }
             }
         }
-        if Studio.asking: Ask { }
+        if Studio.asking && !Studio.asking-who: Ask { }
+        if Studio.asking-who: WhoAsk { }
     }
 }

@@ -39,6 +39,7 @@ fn picture(f: &Path) -> bool {
     })
 }
 
+/// Every piece: the index, then the holder's own files in `mine/`.
 pub fn library(dir: &Path) -> Result<Vec<Piece>> {
     let mut out: Vec<Piece> = match std::fs::read_to_string(dir.join("index.json")) {
         Ok(s) => serde_json::from_str(&s)

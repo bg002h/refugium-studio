@@ -2,11 +2,14 @@
 """Phase 2: art extracted from the design boards (inline SVGs with computed colours, HTML panels, the icon set)."""
 import json, re, subprocess, sys
 from pathlib import Path
+import os as _env
+LIB_CACHE = Path(_env.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "refugium-studio/library"
+LIB_CACHE.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(Path(__file__).parent))
 from libtools import *
 import harvest, render_page, ds_preview
 
-WORK = Path("/scratch/cache/studio-lib-tools/work")
+WORK = Path(str(LIB_CACHE / "work"))
 HARV = WORK / "harv"
 idx = Index()
 _cache = {}

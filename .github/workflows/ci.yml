@@ -1,0 +1,121 @@
+name: Studio
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '15 3 * * *'
+    - cron: '15 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '4'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  NEXTEST_TEST_THREADS: '4'
+  STUDIO_SOURCE: ${{ github.workspace }}/.source
+jobs:
+  tree:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          scripts/studio-source-test.sh
+          git clone -q --no-checkout --filter=blob:none --single-branch -b main https://github.com/bg002h/refugium-wallet.git "$RUNNER_TEMP/wallet"
+          git -C "$RUNNER_TEMP/wallet" merge-base --is-ancestor "$(cat wallet.pin)" HEAD
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
+      - run: nix shell nixpkgs#gitleaks --command gitleaks dir . --redact
+      - if: always()
+        run: df -h .
+  fresh-clone:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          unset STUDIO_SOURCE
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig1-dev
+          pkg-config --exists fontconfig
+          scripts/studio.sh cli --project ci screens | tee "$RUNNER_TEMP/screens"
+          test -s "$RUNNER_TEMP/screens"
+        shell: bash
+      - if: always()
+        run: df -h .
+  build:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
+      - run: |
+          scripts/studio-source.sh
+          cd .source
+          nix develop .#xvfb -c bash -ec '
+            cd studio
+            export SLINT_LIVE_PREVIEW=1
+            cargo fmt --all --check
+            cargo clippy --locked --workspace --all-targets -- -D warnings
+            cargo build --locked --workspace'
+      - if: always()
+        run: df -h .
+  tests:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
+      - run: |
+          scripts/studio-source.sh
+          nix develop ./.source#xvfb -c scripts/studio-test.sh -E 'not binary(=drawn)' --partition hash:${{ matrix.part }}/4
+      - if: always()
+        run: df -h .
+  drawn:
+    if: github.event.schedule == '15 3 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
+      - run: |
+          scripts/studio-source.sh
+          nix develop ./.source#xvfb -c scripts/studio-test.sh -E 'binary(=drawn)' --partition hash:${{ matrix.part }}/8
+      - if: always()
+        run: df -h .
+  newest-wallet:
+    if: github.event.schedule == '15 6 * * 1' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
+      - run: |
+          scripts/studio-source.sh
+          nix develop ./.source#xvfb -c scripts/studio-source.sh --pin newest --dry-run
+      - if: always()
+        run: df -h .

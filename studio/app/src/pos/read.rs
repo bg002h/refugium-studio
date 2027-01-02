@@ -30,6 +30,8 @@ pub struct Read {
     pub under: f32,
     /// They are in sight without scrolling, so the picture of the screen has them.
     pub sight: bool,
+    /// What of them shows in the window as it is, without scrolling.
+    pub shown: f32,
     /// How much of their place is in their colour, and how much stands out from it.
     pub ink: f32,
     pub ground: f32,
@@ -135,6 +137,20 @@ impl Shot {
             let s = self.items[j].scroll;
             !scrolls || s == me.scroll || self.scrolls_in(s, me.scroll)
         };
+        let shown = if me.room.is_empty() || ink.area() <= 0.0 {
+            0.0
+        } else {
+            // What a bar or a picture that does not scroll with the words lies
+            // over is not shown.
+            let lids: Vec<LogicalRect> = (i + 1..self.items.len())
+                .filter(|&j| !direct(j))
+                .filter(|&j| self.items[j].solid || self.items[j].paint == Paint::Picture)
+                .filter_map(|j| self.items[j].reach.intersection(&me.seen))
+                .filter_map(|r| r.intersection(&ink))
+                .collect();
+            let lid = area_of(&lids);
+            held * ((part - lid).max(0.0) / ink.area()).min(1.0)
+        };
         let solid: Vec<(usize, LogicalRect)> = (0..self.items.len())
             .filter(|&j| self.items[j].solid && near(j) && direct(j))
             .map(|j| (j, self.items[j].reach))
@@ -194,6 +210,7 @@ impl Shot {
             over: share(over),
             under: share(under),
             sight,
+            shown,
             ink: 0.0,
             ground: 0.0,
             cells: vec![],
@@ -310,4 +327,51 @@ fn stands_out(f: &Frame, r: &LogicalRect, color: Option<slint::Color>) -> (f32, 
     }
     let share = |n: u32| if all == 0 { 0.0 } else { n as f32 / all as f32 };
     (share(ink), share(ground))
+}
+
+/// How much room the rects take together: a place under two counts once.
+fn area_of(rects: &[LogicalRect]) -> f32 {
+    let mut edges: Vec<f32> = (rects.iter())
+        .flat_map(|r| [r.min_x(), r.max_x()])
+        .collect();
+    edges.sort_by(f32::total_cmp);
+    let mut all = 0.0;
+    for strip in edges.windows(2) {
+        let mut spans: Vec<(f32, f32)> = (rects.iter())
+            .filter(|r| r.min_x() <= strip[0] && r.max_x() >= strip[1])
+            .map(|r| (r.min_y(), r.max_y()))
+            .collect();
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut high, mut upto) = (0.0, f32::MIN);
+        for (top, bottom) in spans {
+            high += (bottom - top.max(upto)).max(0.0);
+            upto = upto.max(bottom);
+        }
+        all += (strip[1] - strip[0]) * high;
+    }
+    all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LogicalPoint, LogicalRect, LogicalSize, area_of};
+
+    fn rect(x: f32, y: f32, w: f32, h: f32) -> LogicalRect {
+        LogicalRect::new(LogicalPoint::new(x, y), LogicalSize::new(w, h))
+    }
+
+    /// The lower half of a line lies under a footer, and a solid child of the
+    /// footer lies over the same place and a little more.
+    #[test]
+    fn a_footer_with_a_solid_child_counts_its_place_once() {
+        let footer = rect(0.0, 10.0, 100.0, 10.0);
+        let child = rect(0.0, 10.0, 50.0, 10.0);
+        assert_eq!(area_of(&[footer, child]), 1000.0);
+        assert_eq!(area_of(&[footer, footer]), 1000.0);
+        let apart = rect(0.0, 0.0, 100.0, 5.0);
+        assert_eq!(area_of(&[footer, apart]), 1500.0);
+        let across = rect(50.0, 5.0, 100.0, 10.0);
+        assert_eq!(area_of(&[footer, across]), 1750.0);
+        assert_eq!(area_of(&[]), 0.0);
+    }
 }

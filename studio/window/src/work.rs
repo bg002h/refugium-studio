@@ -1,6 +1,7 @@
 //! Work on the source, away from the window's own thread.
 
 use std::collections::{HashMap, HashSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Sender, channel};
 
 use studio_engine::flags::{Flag, Note, Shown};
@@ -11,20 +12,52 @@ use studio_engine::screens::{self, Screen};
 use studio_engine::seen::Seen;
 use studio_engine::slint_tree::Tree;
 use studio_engine::versions::{self, Version};
-use studio_engine::{Project, Result, journal, yours};
+use studio_engine::{Project, Result, journal, wishes, yours};
 
 use crate::Ui;
 
 /// What a job gives back: run on the window's thread.
 pub type Done = Box<dyn FnOnce(&mut Ui) + Send>;
-pub type Job = Box<dyn FnOnce(&Project, &mut Cache) -> Done + Send>;
+type Task = Box<dyn FnOnce(&Project, &mut Cache) -> Done + Send>;
+
+pub struct Job {
+    pub run: Task,
+    pub failed: Done,
+}
+
+/// Only the work off the window thread is caught. Drop the task on unwind,
+/// discard any cache it used and let the window release that task's controls.
+pub fn attempt<T>(task: impl FnOnce() -> T) -> Option<T> {
+    catch_unwind(AssertUnwindSafe(task)).ok()
+}
+
+/// Work that runs independently of the source queue. A thread that could
+/// not start has the same answer for the window as one that stopped early.
+pub fn spawn(
+    failed: impl FnOnce(&mut Ui) + Clone + Send + 'static,
+    task: impl FnOnce() + Send + 'static,
+) {
+    let stopped = failed.clone();
+    let started = std::thread::Builder::new().spawn(move || {
+        if attempt(task).is_none() {
+            crate::later(stopped);
+        }
+    });
+    if started.is_err() {
+        crate::later(failed);
+    }
+}
 
 pub fn start(p: Project) -> Sender<Job> {
     let (tx, rx) = channel::<Job>();
-    std::thread::spawn(move || {
+    // If the thread cannot start, the receiver drops and each send reports it.
+    let _ = std::thread::Builder::new().spawn(move || {
         let mut c = Cache::default();
-        while let Ok(j) = rx.recv() {
-            let done = j(&p, &mut c);
+        while let Ok(Job { run, failed }) = rx.recv() {
+            let done = attempt(|| run(&p, &mut c)).unwrap_or_else(|| {
+                c = Cache::default();
+                failed
+            });
             crate::later(done);
         }
     });
@@ -85,6 +118,10 @@ pub struct Lists {
     pub titles: HashMap<String, String>,
     /// The screens that can be put in the app's own screens.
     pub promotable: HashSet<String>,
+    /// The wishes, or why they cannot be read: never "none" in that case.
+    pub wishes: std::result::Result<Vec<wishes::Row>, String>,
+    /// The screens a wish for the whole of which shows on a funds screen.
+    pub wish_funds: HashSet<String>,
 }
 
 impl Lists {
@@ -96,6 +133,12 @@ impl Lists {
             promotable: screens
                 .iter()
                 .filter(|s| yours::can_promote(t, s))
+                .map(|s| s.id.clone())
+                .collect(),
+            wishes: wishes::list(p).map_err(|e| e.0),
+            wish_funds: screens
+                .iter()
+                .filter(|s| wishes::on_funds(t, &screens, &s.address))
                 .map(|s| s.id.clone())
                 .collect(),
             screens,

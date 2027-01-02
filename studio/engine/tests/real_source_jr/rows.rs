@@ -1,5 +1,170 @@
-//! Rows of the journey's problems and of the fold review's findings.
+//! Regression tests for project edits.
 use super::*;
+
+#[cfg(target_os = "linux")]
+#[test]
+fn cli_check_holds_the_edit_turn_through_take_back() {
+    let p = moved_project("cli-check");
+    let p = set_manifest(
+        &p,
+        "check = [\"cargo\", \"check\", \"-q\", \"--locked\", \"-p\", \"mr-gui\", \"--lib\"]",
+        r#"check = ["sh", "-c", "if flock -n .studio/undo/lock true; then touch unlocked; fi; touch checked; exit 1"]"#,
+    );
+    let file = "crates/refugium-words/src/wizard.rs";
+    let before = p.read(file).unwrap();
+    let at = before.find("\"STEP <n> OF 9\"").unwrap();
+    let o = mr(
+        p.root(),
+        true,
+        &["text", &format!("{file}:{at}"), "Step {n} of nine"],
+    );
+    assert!(!o.status.success() && p.path("checked").exists(), "{o:?}");
+    assert_eq!(before, p.read(file).unwrap());
+    assert!(
+        !p.path("unlocked").exists(),
+        "another edit could enter before take-back"
+    );
+}
+
+fn promotion_question(p: &Project) -> studio_engine::overrides::Asked {
+    assert!(yours::promote_screen(p, "your-mine").is_err());
+    assert!(
+        !studio_engine::projects::run_dir(p)
+            .join("promotion-source")
+            .exists()
+    );
+    p.take_asked().expect("the promotion asks for a reason")
+}
+
+#[test]
+fn promotion_question_before_drawing_keeps_all_reasons() {
+    let p = project("promotion-first");
+    two_screens(&p);
+    // There is deliberately no renderer in this project. Reaching it here
+    // would add a fifth finding for a picture it could not check.
+    let p = p.drawing(true);
+    let before = said(p.root(), &["diff"]);
+    let question = promotion_question(&p);
+    let mut got: Vec<_> = question
+        .findings
+        .into_iter()
+        .map(|f| (f.path, f.kind.to_owned()))
+        .collect();
+    got.sort();
+    assert_eq!(got, promote_pairs(true));
+    assert_eq!(said(p.root(), &["diff"]), before);
+    assert!(records(&p).is_empty());
+}
+
+#[test]
+fn promotion_question_cannot_skip_the_drawing_check() {
+    let p = project("promotion-drawing");
+    two_screens(&p);
+    let p = p.drawing(true);
+    let before = said(p.root(), &["diff"]);
+    let shown = promotion_question(&p);
+    let q = p
+        .clone()
+        .with_override("Make this a route".into(), Via::Window)
+        .shown(shown.clone());
+    let file = p.root().join(ROUTE_RS);
+    let before_time = file.metadata().unwrap().modified().unwrap();
+    let more = promotion_question(&q);
+    assert_eq!(file.metadata().unwrap().modified().unwrap(), before_time);
+    assert!(shown.findings.iter().all(|f| more.findings.contains(f)));
+    assert!(
+        more.findings.iter().any(|f| f.kind == "covered"),
+        "{more:?}"
+    );
+    assert_ne!(more, shown);
+    assert_eq!(said(p.root(), &["diff"]), before);
+    assert!(records(&p).is_empty());
+    let dir = studio_engine::projects::run_dir(&p).join("promotion-source");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("left-after-kill"), "unfinished").unwrap();
+    Project::open(p.root()).unwrap();
+    assert!(!dir.exists());
+    // One left while this Studio was open, by a command that was killed.
+    std::fs::create_dir_all(&dir).unwrap();
+    promotion_question(&q);
+    // Whoever draws for the one with the turn opens the project too.
+    std::fs::create_dir_all(&dir).unwrap();
+    let turn = studio_engine::journal::lock(&p).unwrap();
+    let (root, (say, hear)) = (p.root().to_owned(), std::sync::mpsc::channel());
+    std::thread::spawn(move || say.send(Project::open(&root).is_ok()));
+    let opened = hear.recv_timeout(std::time::Duration::from_secs(10));
+    assert_eq!(opened, Ok(true), "opening waits for the turn");
+    drop(turn);
+}
+
+#[test]
+fn promotion_question_tracks_design_images() {
+    let p = project("promotion-image");
+    two_screens(&p);
+    let assets = p.root().join("design/assets/map-stations");
+    std::fs::create_dir_all(&assets).unwrap();
+    let image = assets.join("clock.svg");
+    std::fs::write(&image, "<svg/>").unwrap();
+    let shown = promotion_question(&p);
+    std::fs::write(&image, "<svg><path/></svg>").unwrap();
+    let q = p
+        .clone()
+        .with_override("Make this a route".into(), Via::Window)
+        .shown(shown);
+    let result = yours::promote_screen(&q, "your-mine");
+    assert!(result.is_err_and(|e| e.0.contains("changed while")));
+    assert!(records(&p).is_empty());
+}
+
+#[test]
+fn promotion_question_cannot_accept_a_broken_renderer() {
+    let p = project("promotion-renderer");
+    two_screens(&p);
+    let p = p.drawing(true);
+    let studio = p.root().join("studio");
+    std::fs::create_dir_all(studio.join("app/src")).unwrap();
+    std::fs::write(studio.join("app/src/drawn.rs"), "").unwrap();
+    std::fs::write(studio.join("Cargo.toml"), "[invalid").unwrap();
+    let before = said(p.root(), &["diff"]);
+    let shown = promotion_question(&p);
+    let q = p
+        .clone()
+        .with_override("Make this a route".into(), Via::Window)
+        .shown(shown);
+    let result = yours::promote_screen(&q, "your-mine");
+    assert!(result.is_err_and(|e| e.0.contains("does not build here")));
+    assert!(q.take_asked().is_none());
+    assert_eq!(said(p.root(), &["diff"]), before);
+    assert!(records(&p).is_empty());
+    assert!(
+        !studio_engine::projects::run_dir(&p)
+            .join("promotion-source")
+            .exists()
+    );
+}
+
+#[test]
+fn promotion_question_cannot_answer_for_a_changed_screen() {
+    let p = project("promotion-changed");
+    two_screens(&p);
+    let shown = promotion_question(&p);
+    let file = p.root().join(format!("{UI}/yours/mine.slint"));
+    let text = std::fs::read_to_string(&file).unwrap();
+    let updated = format!("{text}\n// The source changed.\n");
+    assert_ne!(text, updated);
+    std::fs::write(&file, &updated).unwrap();
+    let q = p
+        .clone()
+        .with_override("Make this a route".into(), Via::Window)
+        .shown(shown);
+    let result = yours::promote_screen(&q, "your-mine");
+    assert!(
+        result.is_err_and(|e| e.0.contains("changed while")),
+        "stale permission"
+    );
+    assert_eq!(std::fs::read_to_string(file).unwrap(), updated);
+    assert!(records(&p).is_empty());
+}
 
 /// What git says in `root`, without the line end.
 fn said(root: &Path, args: &[&str]) -> String {
@@ -103,22 +268,39 @@ fn promote_overrides_grouped() {
     ran(&p, &with_why(&["promote-screen", "your-mine"]));
     let records = records(&p);
     assert!(records.len() > 1, "{records:?}");
-    let rows = s9_group(&p, S9_OVERRIDES);
-    assert_eq!(rows.len(), 1, "{rows:?}");
+    let count = s9_group(&p, S9_OVERRIDES);
+    assert_eq!(count.len(), 1, "{count:?}");
+    assert_eq!(
+        count[0].text,
+        "Reasons by an agent: 1. To confirm: 1. Confirmed: 0, of these not looked at a second time: 0."
+    );
+    let rows = studio_engine::reasons::list(&p, "all").unwrap().rows;
+    assert_eq!(rows.len(), 1);
     let edit = field(&records[0], "edit");
-    assert_eq!(rows[0].text, format!("{edit}: why"));
+    assert_eq!(
+        format!("{}: {}", rows[0].edit, rows[0].reason),
+        format!("{edit}: why")
+    );
     let (code, out) = s7_save_build(&p);
     assert_eq!(code, Some(0), "{out}");
     let report = s7_report(&p, "v1");
     let entry = format!(
-        "- {edit}: why [{}, {}]\n",
+        "- {edit}: why [not known, counts as an agent, {}, {}; to confirm]\n",
         field(&records[0], "via"),
         field(&records[0], "at")
     );
     assert_eq!(report.matches(&entry).count(), 1, "{report}");
+    // The log once, after the files: every record of the action has the same.
+    let log = format!(
+        "  Written by not known, counts as an agent, on the command line, {}: “why”\n",
+        field(&records[0], "at")
+    );
+    assert_eq!(report.matches(&log).count(), 1, "{report}");
+    let last_file = report.rfind("\n  - ").unwrap();
+    assert!(report.find(&log).unwrap() > last_file, "{report}");
     for r in &records {
         let path = field(r, "path");
-        assert!(rows[0].path.contains(path), "{path}: {rows:?}");
+        assert!(rows[0].records.iter().any(|f| f.path == path), "{path}");
         assert!(report.contains(&format!(" ({path})\n")), "{path}: {report}");
     }
     // The record on disk keeps every file.
@@ -141,7 +323,7 @@ fn build_progress_shows_elapsed() {
     assert!(o.status.success(), "{o:?}");
     assert!(
         err.contains(
-            "Building the program: less than a minute so far, 3 of 9 parts done (now alpha)\n"
+            "Building the program: less than a minute so far, 3 of 9 parts done (last started: alpha)\n"
         ),
         "{err}"
     );
@@ -156,7 +338,7 @@ fn build_progress_shows_elapsed() {
             1,
             None,
             "alpha",
-            "Building the program: 1 minute so far (now alpha)",
+            "Building the program: 1 minute so far (last started: alpha)",
         ),
         (
             12,
@@ -320,7 +502,7 @@ fn copy_by_command_asks_the_app_for_its_words() {
     stub_app(&p, &start.route, "The words the wallet shows", &at);
     let name = p.root().file_name().unwrap().to_string_lossy().into_owned();
     let own = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("own-{name}"));
-    let o = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"))
+    let o = studio()
         .args(["copy-screen", "start", "With app", "--project"])
         .arg(p.root())
         .env("HOME", own.join("home"))
@@ -406,12 +588,19 @@ fn copy_names_its_repeated_parts() {
     // A copy of the copy says the same.
     copy::copy_screen(&p, "your-refuges-new", "Refuges twice", None).unwrap();
     assert_eq!(yours::copy_of(&p, "your-refuges-twice").unwrap().once, once);
-    // A screen with nothing repeated says nothing of repeats.
+    // Start now has a button for each other network.
     copy::copy_screen(&p, "start", "Start copy", None).unwrap();
     let start = yours::copy_of(&p, "your-start-copy").unwrap().once;
     assert!(
-        !start.iter().any(|l| l.contains("once for each entry")),
+        start.iter().any(|l| l.contains("once for each entry")),
         "{start:?}"
+    );
+    // The close question has no repeated controls.
+    copy::copy_screen(&p, "dialog/close-question", "Close copy", None).unwrap();
+    let close = yours::copy_of(&p, "your-close-copy").unwrap().once;
+    assert!(
+        !close.iter().any(|l| l.contains("once for each entry")),
+        "{close:?}"
     );
     assert!(
         once.iter().any(|l| l.contains("once for each entry")),
@@ -541,6 +730,7 @@ while read -r l; do
   case $l in
   *'"cmd":"go"'*) t=$(date +%s%3N); echo '{"ev":"shown","route":"start"}' ;;
   *'"cmd":"shot"'*) echo "{\"ev\":\"shot\",\"remark\":\"$(($(date +%s%3N) - t))\"}" ;;
+  *'"cmd":"seen"'*) echo '{"ev":"seen","texts":[{"text":"Start"}]}' ;;
   *'"cmd":"quit"'*) exit 0 ;;
   esac
 done
@@ -575,6 +765,7 @@ while read -r l; do
   *'"cmd":"shot"'*)
     if grep -q 'Where are you starting?' crates/mr-gui-ui/ui/start.slint; then w=base; else w=edited; fi
     echo "{\"ev\":\"shot\",\"remark\":\"$w\"}" ;;
+  *'"cmd":"seen"'*) echo '{"ev":"seen","texts":[{"text":"Start"}]}' ;;
   *'"cmd":"quit"'*) exit 0 ;;
   esac
 done
@@ -624,7 +815,8 @@ fn part_with(p: &Project, file: &str, name: &str, value: &str) -> Option<String>
 fn a_once_line_goes_with_the_change_it_is_about() {
     const PAGE: &str = "group showing its page title: ";
     const ADD: &str = "“About” (group): the wallet shows it once";
-    let p = project("jr-once");
+    // Taking a button out of a warning's box asks (the spec 7.1, rule 1).
+    let p = project("jr-once").with_override("because".into(), studio_engine::overrides::Via::Cli);
     ran(&p, &["copy-screen", OWN_STEP_3, "Three"]);
     let file = "yours/three.slint";
     let once = |p: &Project| yours::copy_of(p, "your-three").unwrap().once;
@@ -816,7 +1008,7 @@ fn rv_command_copy_names_its_parts_when_the_app_answers() {
     stub_app(&p, "create-setup", "x", "nowhere");
     let own = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("own-{name}"));
     // A display is named, so that the stand-in app is asked; nothing is drawn.
-    let o = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"))
+    let o = studio()
         .args(["copy-screen", OWN_STEP_3, "Three", "--project"])
         .arg(p.root())
         .env("HOME", own.join("home"))

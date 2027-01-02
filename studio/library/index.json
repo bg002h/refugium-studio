@@ -1100,28 +1100,6 @@
   "older": false
  },
  {
-  "id": "wallet-ui-seeds",
-  "name": "Create III: seeds",
-  "kind": "design",
-  "group": "Create",
-  "source": "studio-lib/src/wallet-ui/project/Seeds.dc.html",
-  "file": "designs/create/wallet-ui-seeds.jpg",
-  "thumb": "thumbs/wallet-ui-seeds.png",
-  "recolor": false,
-  "older": false
- },
- {
-  "id": "wallet-ui-plates",
-  "name": "Create IV: plate plan",
-  "kind": "design",
-  "group": "Create",
-  "source": "studio-lib/src/wallet-ui/project/Plates.dc.html",
-  "file": "designs/create/wallet-ui-plates.jpg",
-  "thumb": "thumbs/wallet-ui-plates.png",
-  "recolor": false,
-  "older": false
- },
- {
   "id": "wallet-ui-engrave",
   "name": "Create V: engrave and verify",
   "kind": "design",
@@ -1129,28 +1107,6 @@
   "source": "studio-lib/src/wallet-ui/project/Engrave.dc.html",
   "file": "designs/create/wallet-ui-engrave.jpg",
   "thumb": "thumbs/wallet-ui-engrave.png",
-  "recolor": false,
-  "older": false
- },
- {
-  "id": "wallet-ui-signers",
-  "name": "Create VI: register signers",
-  "kind": "design",
-  "group": "Create",
-  "source": "studio-lib/src/wallet-ui/project/Signers.dc.html",
-  "file": "designs/create/wallet-ui-signers.jpg",
-  "thumb": "thumbs/wallet-ui-signers.png",
-  "recolor": false,
-  "older": false
- },
- {
-  "id": "wallet-ui-address",
-  "name": "Create VII: first address",
-  "kind": "design",
-  "group": "Create",
-  "source": "studio-lib/src/wallet-ui/project/Address.dc.html",
-  "file": "designs/create/wallet-ui-address.jpg",
-  "thumb": "thumbs/wallet-ui-address.png",
   "recolor": false,
   "older": false
  },
@@ -1217,17 +1173,6 @@
   "source": "studio-lib/src/grid-directions/project/InstrumentGrid.dc.html",
   "file": "designs/dashboard/grid-directions-instrumentgrid.jpg",
   "thumb": "thumbs/grid-directions-instrumentgrid.png",
-  "recolor": false,
-  "older": true
- },
- {
-  "id": "grid-directions-ledgergrid",
-  "name": "Ledger: grid (earlier)",
-  "kind": "design",
-  "group": "Dashboard",
-  "source": "studio-lib/src/grid-directions/project/LedgerGrid.dc.html",
-  "file": "designs/dashboard/grid-directions-ledgergrid.jpg",
-  "thumb": "thumbs/grid-directions-ledgergrid.png",
   "recolor": false,
   "older": true
  },
@@ -1351,17 +1296,6 @@
   "thumb": "thumbs/wallet-ui-main.png",
   "recolor": false,
   "older": true
- },
- {
-  "id": "chosen-d6-confirm-step2",
-  "name": "D6 Confirm step 2, Save for signing: step, save question, saved, back on the wallet",
-  "kind": "design",
-  "group": "Move forward and Refresh",
-  "source": "studio-lib/src/chosen-screens/project/D6-confirm-step2.dc.html",
-  "file": "designs/move-forward-and-refresh/chosen-d6-confirm-step2.jpg",
-  "thumb": "thumbs/chosen-d6-confirm-step2.png",
-  "recolor": false,
-  "older": false
  },
  {
   "id": "grid-directions-horizonconfirm",
@@ -1811,17 +1745,6 @@
   "source": "design/mockups/start-ledger.png",
   "file": "designs/start/mockup-start-ledger.png",
   "thumb": "thumbs/mockup-start-ledger.png",
-  "recolor": false,
-  "older": false
- },
- {
-  "id": "chosen-d4-date-wallet",
-  "name": "D4 Date wallet: Family vault Origin (Open to heir), I (Move soon), II (Funded, takes deposits)",
-  "kind": "design",
-  "group": "Wallet",
-  "source": "studio-lib/src/chosen-screens/project/D4-date-wallet.dc.html",
-  "file": "designs/wallet/chosen-d4-date-wallet.jpg",
-  "thumb": "thumbs/chosen-d4-date-wallet.png",
   "recolor": false,
   "older": false
  },

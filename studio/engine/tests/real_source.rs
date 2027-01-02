@@ -12,7 +12,7 @@ use studio_engine::slint_tree::Tree;
 use studio_engine::{Project, check, journal, reach, screens, versions, zones};
 
 mod common;
-use common::{Base, git, project, project_with, repo};
+use common::{Base, git, project, project_with, repo, studio};
 
 /// The clock `mr` runs at.
 const NOW: &str = "2030-01-02T03:04:05Z";
@@ -91,6 +91,8 @@ const START: &str = "start.slint";
 #[test]
 fn hide_and_show_give_back_the_source() {
     let p = project("hide");
+    // A hidden wallet button asks (the spec 7.4).
+    let p = p.with_override("because".into(), Via::Cli);
     // A plain text, a button others name, an `if`, and a part in a grid.
     let text = by_words(&p, START, "Where are you starting?");
     let o = round(&p, "hide a text", |p| ops::hide(p, &text));
@@ -215,24 +217,30 @@ fn screen_text_changes_and_keeps_its_values() {
     round(&p, "change a text", |p| {
         ops::set_text(p, &i.id, "Where shall we \"begin\"?\nSay", false)
     });
-    let i = text_id(&p, "This window uses Bitcoin {band}.");
+    let i = text_id(&p, "This window uses Bitcoin {network name}.");
     round(&p, "change words around a value", |p| {
         ops::set_text(
             p,
             &i.id,
-            "{band} is the Bitcoin network of this window.",
+            "{network name} is the Bitcoin network of this window.",
             false,
         )
     });
     let before = bytes(&p);
     let e = ops::set_text(&p, &i.id, "This window uses Bitcoin.", false).unwrap_err();
-    assert!(e.0.contains("{band}"), "{e}");
-    let e = ops::set_text(&p, &i.id, "{band} and {band}", false).unwrap_err();
-    assert!(e.0.contains("{band}"), "{e}");
+    assert!(e.0.contains("{network name}"), "{e}");
+    let e = ops::set_text(&p, &i.id, "{network name} and {network name}", false).unwrap_err();
+    assert!(e.0.contains("{network name}"), "{e}");
     assert!(before == bytes(&p));
-    ops::set_text(&p, &i.id, "{band} is the network. Use {braces} too", false).unwrap();
+    ops::set_text(
+        &p,
+        &i.id,
+        "{network name} is the network. Use {braces} too",
+        false,
+    )
+    .unwrap();
     assert_eq!(
-        text_id(&p, "{band} is the network. Use {braces} too")
+        text_id(&p, "{network name} is the network. Use {braces} too")
             .values
             .len(),
         1
@@ -328,7 +336,7 @@ fn program_text_changes_here_and_everywhere() {
 
 #[test]
 fn style_of_a_text_and_of_a_shared_button() {
-    let p = project("style");
+    let p = project("style").with_override("because".into(), Via::Cli);
     let a = by_words(&p, START, "Where are you starting?");
     round(&p, "style a text", |p| {
         ops::set_style(
@@ -697,8 +705,9 @@ fn hiding_what_holds_a_warning_says_which_words_go() {
     // The group around it holds a button too.
     let group = line.rsplit_once('.').unwrap().0.to_owned();
     let o = round(&p, "hide its group", |p| ops::hide(p, &group));
-    assert_eq!(o.overrides.len(), 1, "{o:?}");
-    assert_eq!(o.overrides[0].kind, "warning-hidden");
+    // The button is in the box of other warnings, so hiding it asks too.
+    let kinds: Vec<&str> = o.overrides.iter().map(|f| f.kind.as_str()).collect();
+    assert_eq!(kinds, ["bridge", "warning-hidden", "warning-look"], "{o:?}");
     assert!(flag(&group).contains("this also hides a warning: “"));
     let plain = by_words(&p, START, "Where are you starting?");
     let o = round(&p, "hide plain words", |p| ops::hide(p, &plain));
@@ -741,7 +750,7 @@ fn making_a_button_open_what_it_opens_already_changes_nothing() {
 
 #[test]
 fn a_change_to_a_shared_part_says_on_how_many_screens() {
-    let p = project("shared");
+    let p = project("shared").with_override("because".into(), Via::Cli);
     let t = Tree::load(&p).unwrap();
     let brand = t.comp_named("IceButton").unwrap();
     let name = t.address(t.comps[brand].root);
@@ -812,9 +821,17 @@ fn words_that_may_come_from_several_places_are_never_guessed() {
     let t = Tree::load(&p).unwrap();
     let ix = RustIndex::load(&p).unwrap();
     let many = (ix.texts.iter())
-        .filter(|r| r.file.ends_with("texts.rs"))
         .filter(|r| r.template.values().is_empty() && r.template.weight() > 8)
-        .find(|r| r.constant.as_ref().is_some_and(|c| ix.uses_of(c).len() > 1))
+        // Exercise a genuine choice between an editable use and a protected one.
+        .find(|r| {
+            r.constant.as_ref().is_some_and(|c| {
+                let uses = ix.uses_of(c);
+                let core = |u: &&studio_engine::rust_text::RustUse| {
+                    p.manifest().zone_of(&u.file) == zones::Zone::Core
+                };
+                uses.iter().any(core) && uses.iter().any(|u| !core(u))
+            })
+        })
         .unwrap();
     let words = many.template.shown();
     // The app shows them, and nothing says through which of the uses.
@@ -1076,14 +1093,40 @@ fn hidden_parts_lists_every_text_and_the_flag_names_it_the_same() {
 
 #[test]
 fn the_part_panel_promise_and_the_hide_come_from_one_function() {
-    let p = project("promise");
+    every_other_part_keeps_the_promise(0, "promise");
+    // And the real hide, on the three banner texts, raises what was promised.
+    let p = project("promise-hide");
+    let p = p.with_override("because".into(), Via::Cli);
+    let a = banner_text(&p);
+    let t = Tree::load(&p).unwrap();
+    let e = t.find(&a).unwrap();
+    let rows: Vec<String> = BANNER.iter().map(|s| (*s).to_owned()).collect();
+    let others = rows[..2].to_vec();
+    let shown = [shown_text(&a, BANNER[2])];
+    assert!(ops::hide_flag(&t, e, &shown, &others).is_some());
+    let o = round(&p, "hide", |p| ops::hide_seen(p, &a, &shown, &others));
+    assert_eq!(o.overrides.len(), 1);
+    assert_eq!(o.overrides[0].kind, "warning-hidden");
+}
+
+/// The other parts of the row above (together they took over 3 minutes alone).
+#[test]
+fn the_part_panel_promise_holds_for_the_second_half_of_the_parts_too() {
+    every_other_part_keeps_the_promise(1, "promise-2");
+}
+
+/// What the panel promises for every second part from `from` (0 or 1: together,
+/// all of them) is what the hide would flag.
+fn every_other_part_keeps_the_promise(from: usize, name: &str) {
+    let p = project(name);
     let t = Tree::load(&p).unwrap();
     let ix = RustIndex::load(&p).unwrap();
     let screens = screens::list(&p, &t).unwrap();
-    assert_eq!(screens.len(), 68, "the number of screens");
+    assert_eq!(screens.len(), 69, "the number of screens");
     let rows: Vec<String> = BANNER.iter().map(|s| (*s).to_owned()).collect();
     let mut flagged = 0;
-    for e in (0..t.elems.len()).filter(|&e| !t.comps[t.elems[e].comp].is_global) {
+    let parts = (0..t.elems.len()).filter(|&e| !t.comps[t.elems[e].comp].is_global);
+    for e in parts.skip(from).step_by(2) {
         let a = t.address(e);
         // With nothing known, and with a repeated row's other texts known.
         let banner = a.starts_with("dashboard/dashboard.slint#DashboardScreen/0.0.0.3.0.0");
@@ -1109,18 +1152,6 @@ fn the_part_panel_promise_and_the_hide_come_from_one_function() {
         }
     }
     assert!(flagged > 0);
-    // And the real hide, on the three banner texts, raises what was promised.
-    let p = project("promise-hide");
-    let p = p.with_override("because".into(), Via::Cli);
-    let a = banner_text(&p);
-    let t = Tree::load(&p).unwrap();
-    let e = t.find(&a).unwrap();
-    let others = rows[..2].to_vec();
-    let shown = [shown_text(&a, BANNER[2])];
-    assert!(ops::hide_flag(&t, e, &shown, &others).is_some());
-    let o = round(&p, "hide", |p| ops::hide_seen(p, &a, &shown, &others));
-    assert_eq!(o.overrides.len(), 1);
-    assert_eq!(o.overrides[0].kind, "warning-hidden");
 }
 
 #[test]
@@ -1158,7 +1189,7 @@ fn a_frame_around_a_warning_is_not_called_one_and_a_placeholder_reads_as_words()
         ops::hide(p, &child)
     });
     // Neither the question, the record nor the message shows a name in braces.
-    assert_eq!(o.overrides.len(), 1, "{o:?}");
+    assert_eq!(o.overrides.len(), 2, "{o:?}");
     assert!(!o.message.contains('{'), "{o:?}");
     let t = Tree::load(&p).unwrap();
     let e = t.find(&start).unwrap();
@@ -2174,7 +2205,18 @@ fn every_template_is_built_from_the_palettes_pieces_and_its_parts_are_yours() {
 
 #[test]
 fn a_copy_of_every_original_screen_builds_and_nothing_in_it_reaches_wallet_code() {
-    let p = project("yours-copy-all");
+    every_other_original_screen_copies(0, "yours-copy-all");
+}
+
+/// The other screens of the row above (together they took over 3 minutes alone).
+#[test]
+fn a_copy_of_every_original_screen_of_the_second_half_reaches_no_wallet_code_either() {
+    every_other_original_screen_copies(1, "yours-copy-all-2");
+}
+
+/// Every second original screen from `from` (0 or 1: together, all of them).
+fn every_other_original_screen_copies(from: usize, name: &str) {
+    let p = project(name);
     let t = Tree::load(&p).unwrap();
     let all: Vec<_> = screens::list(&p, &t)
         .unwrap()
@@ -2182,13 +2224,13 @@ fn a_copy_of_every_original_screen_builds_and_nothing_in_it_reaches_wallet_code(
         .filter(|s| !s.yours && s.kind != "old" && !s.empty)
         .collect();
     assert!(all.len() > 20, "{}", all.len());
-    for s in &all {
+    for s in all.iter().skip(from).step_by(2) {
         let o = copy::copy_screen(&p, &s.id, "The copy", None)
             .unwrap_or_else(|e| panic!("{}: {e}", s.id));
         let file = "yours/the-copy.slint";
         let l = leaks(&p, file);
         assert!(l.is_empty(), "{}: {l:?}", s.id);
-        // A copied step also gets a Continue button of Studio's own (fix r1 M6).
+        // A copied step also gets a Continue button of Studio's own.
         for f in &o.flags {
             assert!(
                 f.ends_with("copied, no code behind it.")
@@ -2371,7 +2413,7 @@ fn the_copy_follows_what_the_app_shows() {
                 && t.elems[e]
                     .binds
                     .iter()
-                    .any(|b| t.text(START, &b.value).contains("NodeBridge.band"))
+                    .any(|b| t.text(START, &b.value).contains("NodeBridge.network-name"))
         })
         .unwrap();
     let held = t
@@ -2534,7 +2576,7 @@ fn a_copy_takes_the_words_a_piece_shows_and_selectable_text_is_not_a_field() {
     assert!(leaks(&p, file).is_empty());
 }
 
-// ------------------------------------------- fix round 1 (journey r1, p2 M2)
+// ------------------------------------------- Copied screens
 
 use studio_engine::own::{self, Aim};
 
@@ -3059,7 +3101,9 @@ fn an_export_names_the_tested_build_or_says_not_tried() {
         "{md}"
     );
     assert!(md.contains(&t.commit), "{md}");
-    assert!(md.contains(&program.display().to_string()), "{md}");
+    // By its file name: no export names a path outside the project.
+    assert!(md.contains(", program mr-gui (sha256 "), "{md}");
+    assert!(!md.contains(&program.display().to_string()), "{md}");
     assert!(md.contains(&want), "{md}");
     // A version of another project with the same name is not this build.
     std::fs::write(builds.join("lobby-one/report.md"), "Source: commit 0000\n").unwrap();
@@ -3392,9 +3436,14 @@ fn manifest(p: &Project) -> toml::Table {
 
 /// Run `mr-studio` on a project with a home, settings and places of its own.
 fn mr(root: &Path, check: bool, args: &[&str]) -> std::process::Output {
+    mr_command(root, check, args).output().unwrap()
+}
+
+/// The same, not yet run.
+fn mr_command(root: &Path, check: bool, args: &[&str]) -> std::process::Command {
     let name = root.file_name().unwrap().to_string_lossy().into_owned();
     let own = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("own-{name}"));
-    let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"));
+    let mut c = studio();
     c.args(args).arg("--project").arg(root);
     for (k, d) in [
         ("HOME", "home"),
@@ -3415,7 +3464,8 @@ fn mr(root: &Path, check: bool, args: &[&str]) -> std::process::Output {
         c.env("STUDIO_NO_RUST_CHECK", "1");
     }
     c.env("STUDIO_NOW", NOW);
-    c.env_remove("STUDIO_PROJECT").output().unwrap()
+    c.env_remove("STUDIO_PROJECT");
+    c
 }
 
 /// Every file of the project but git's own.
@@ -3959,7 +4009,7 @@ fn listed_ids(p: &Project) -> Vec<String> {
 fn screens_leave_out_the_host_of_your_screens() {
     let p = project("host-not-listed");
     let want = listed_ids(&p);
-    assert_eq!(want.len(), 68);
+    assert_eq!(want.len(), 69);
     let t = Tree::load(&p).unwrap();
     let mut got: Vec<String> = screens::list(&p, &t)
         .unwrap()
@@ -4759,6 +4809,8 @@ fn the_base_ref_wins_over_original() {
 // ----------------------------------------------- the Warned and Core places (S3)
 
 const SEND: &str = "crates/mr-gui-ui/ui/round/send.slint";
+/// The line after the `OVERRIDE:` lines of an edit nobody said they made.
+const BY_NOBODY: &str = "Written by: not known, counts as an agent. A person has to confirm this reason before the design can be handed over.";
 const HOW: &str = "To make it anyway, run it again with --override \"WHY\" (the reason is kept and shown for review).";
 const BLANK: &str = "Not made: an override needs a reason. Say why after --override.\n";
 
@@ -4827,7 +4879,7 @@ fn warned_edit_without_reason_is_not_made() {
     assert!(before == bytes(&p), "something was written");
     assert_eq!(overrides_file(&p), None);
     // Nothing but `--override` gives a reason: no variable of the environment.
-    let o = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"))
+    let o = studio()
         .args(["text", &id, "Plain words", "--project"])
         .arg(p.root())
         .envs(
@@ -4855,7 +4907,7 @@ fn warned_edit_with_reason_is_recorded() {
     assert!(out.starts_with(&label(&old, "Plain words")), "{out}");
     assert!(
         out.ends_with(&format!(
-            "\n  OVERRIDE: words on a funds screen ({SEND}): because\n"
+            "\n  OVERRIDE: words on a funds screen ({SEND}): because\n{BY_NOBODY}\n"
         )),
         "{out}"
     );
@@ -4863,7 +4915,7 @@ fn warned_edit_with_reason_is_recorded() {
     assert_eq!(r.len(), 1, "{r:?}");
     let text = std::fs::read_to_string(p.path(".studio/overrides.json")).unwrap();
     let at: Vec<usize> = [
-        "id", "path", "kind", "address", "edit", "reason", "via", "at", "after",
+        "id", "path", "kind", "address", "edit", "reason", "via", "at", "after", "act", "log",
     ]
     .iter()
     .map(|k| {
@@ -4953,7 +5005,7 @@ fn override_with_blank_reason_is_refused() {
         assert!(before == bytes(&p), "{reason:?}: something was written");
     }
     // Nothing typed at all: `--override` is the last thing on the line.
-    let o = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"))
+    let o = studio()
         .args(["--project", p.root().to_str().unwrap()])
         .args(["text", &id, "Plain words", "--override"])
         .env("STUDIO_NO_RUST_CHECK", "1")
@@ -5058,7 +5110,7 @@ fn several_findings_one_reason() {
     let out = ran(&p, &["text", &id, "ok", "--override", "why not"]);
     assert!(
         out.ends_with(&format!(
-            "\n  OVERRIDE: words on a funds screen ({path}): why not\n  OVERRIDE: the words of a warning the wallet shows ({path}): why not\n"
+            "\n  OVERRIDE: words on a funds screen ({path}): why not\n  OVERRIDE: the words of a warning the wallet shows ({path}): why not\n{BY_NOBODY}\n"
         )),
         "{out}"
     );
@@ -5458,16 +5510,14 @@ fn free_and_core_places_make_nothing() {
 
 #[test]
 fn help_names_override() {
-    let o = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"))
-        .arg("--help")
-        .output()
-        .unwrap();
+    let o = studio().arg("--help").output().unwrap();
     let help = String::from_utf8(o.stdout).unwrap();
     let want = "Some edits change more than words and looks (the list of screens, the wallet program's own\n\
 code, words on a funds screen). Studio makes them only with --override \"WHY\"; the reason is\n\
 kept and shown for review. Studio never changes the wallet's core: it writes a core work order\n\
 for the wallet team instead.\n\
-Exit codes: 0 done, 1 any other error, 2 it would change the core, 3 it needs a reason\n\
+Exit codes: 0 done, 1 any other error, 2 it would change the core,\n\
+3 it needs a reason, a confirmation or a decision\n\
 (--override \"WHY\"; for a build, confirm PATH --override \"WHY\").\n\
 \nAn address looks like";
     assert!(help.contains(want), "{help}");
@@ -5704,9 +5754,13 @@ fn a_rewire_of_work_handed_on_is_warned() {
 fn a_hide_by_value_keeps_every_bridge_token() {
     for (i, a) in HIDDEN_BY_VALUE.iter().enumerate() {
         let p = project(&format!("by-value-{i}"));
+        // A hidden wallet button asks (the spec 7.4).
+        let p = p.with_override("because".into(), Via::Cli);
         let before = bytes(&p);
         let o = round(&p, a, |p| ops::hide(p, a));
-        assert!(o.overrides.is_empty(), "{a}: {o:?}");
+        // A button that stands in a warning's box takes its looks with it.
+        let asked = |k: &str| matches!(k, "bridge" | "warning-look");
+        assert!(o.overrides.iter().all(|f| asked(&f.kind)), "{a}: {o:?}");
         ops::hide(&p, a).unwrap();
         let o = ops::show(&p, a).unwrap();
         assert!(o.overrides.is_empty(), "{a}: {o:?}");
@@ -5723,7 +5777,7 @@ fn a_hide_by_value_keeps_every_bridge_token() {
 }
 const HIDDEN_BY_VALUE: [&str; 3] = [
     "round/overview.slint#OverviewBody/7.4",
-    "round/create.slint#SittingGuide/3.2",
+    "round/create.slint#SittingGuide/4.2",
     "dashboard/refuge-label.slint#RefugeLabel/3.4.0",
 ];
 
@@ -5782,7 +5836,9 @@ fn a_new_look_of_a_warning_asks_for_a_reason() {
         let (code, out) = run(args(&warning, &[]));
         assert_eq!(code, Some(3), "{look:?}: {out}");
         assert!(
-            out.contains("changes a warning the wallet shows.\n"),
+            out.contains(
+                "changes how a warning the wallet shows looks, or whether it is in sight.\n"
+            ),
             "{out}"
         );
         assert!(before == bytes(&p), "{look:?}");
@@ -5794,7 +5850,7 @@ fn a_new_look_of_a_warning_asks_for_a_reason() {
         assert_eq!(code, Some(0), "{look:?}: {out}");
         let r = records(&p);
         assert_eq!(r.len(), 1);
-        assert_eq!(field(&r[0], "kind"), "warning-hidden");
+        assert_eq!(field(&r[0], "kind"), "warning-look");
         ran(&p, &["undo"]);
     }
     // Showing a warning again takes the hide's record, not the look's.
@@ -5873,6 +5929,13 @@ fn a_picture_over_a_warning_asks_for_a_reason() {
     let o = ops::edit_art(&no, &put, &wide).unwrap();
     assert!(o.overrides.is_empty(), "{o:?}");
     ops::undo(&no).unwrap();
+    // A record with no reason said holds for nothing.
+    let kept = no.read(".studio/overrides.json").unwrap();
+    let none = kept.replace("\"because\"", "\"\"");
+    assert_ne!(kept, none);
+    std::fs::write(no.path(".studio/overrides.json"), none).unwrap();
+    ops::edit_art(&no, &put, &wide).unwrap_err();
+    assert_eq!(no.refusal(), Some(3), "no reason");
     std::fs::remove_file(no.path(".studio/overrides.json")).unwrap();
     for a in [
         NewArt {
@@ -7029,7 +7092,8 @@ fn confirm_records_one_override_per_finding() {
         out,
         format!(
             "Kept the changes to {SEND}.\n  OVERRIDE: words on a funds screen ({SEND}): mine\n  \
-             OVERRIDE: a change made outside Studio, which Studio cannot check part by part ({SEND}): mine\n"
+             OVERRIDE: a change made outside Studio, which Studio cannot check part by part ({SEND}): mine\n\
+             {BY_NOBODY}\n"
         )
     );
     let r = records(&p);
@@ -7313,11 +7377,16 @@ fn warned_edit_does_not_take_in_an_unexplained_change() {
 
 #[test]
 fn unreadable_records_refuse_every_edit() {
-    for (file, broken) in [("overrides.json", "[{"), ("made.json", "[]")] {
+    for (file, broken) in [
+        ("overrides.json", "[{"),
+        ("made.json", "[]"),
+        ("wishes.json", "[{"),
+    ] {
         let p = project(&format!("s4-unreadable-{}", &file[..4]));
         let a = by_words(&p, START, "Where are you starting?");
         let (id, _) = slint_words(&p, SEND, false);
         ran(&p, &["text", &id, "Plain words", "--override", "r"]);
+        ran(&p, &["wish", &a, "a green button"]);
         ran(&p, &["save", "v1"]);
         let path = p.path(".studio").join(file);
         let kept = std::fs::read(&path).unwrap();
@@ -7336,6 +7405,8 @@ fn unreadable_records_refuse_every_edit() {
             &["work-order", "start"],
             &["confirm", SEND, "--override", "r"],
             &["revert-path", SEND],
+            &["wishes"],
+            &["wish", &a, "x"],
         ] {
             no(&p, args, &line);
         }
@@ -7368,7 +7439,7 @@ fn printed_commands_reach_the_project() {
         .unwrap();
         let cli_var = format!("sh '{}'", stub.display());
         let run = |args: &[&str]| {
-            let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"));
+            let mut c = studio();
             c.args(args).arg("--project").arg(&root);
             c.env("STUDIO_NO_RUST_CHECK", "1").env_remove("STUDIO_CLI");
             if set {
@@ -7443,8 +7514,8 @@ fn overrides_verb_output() {
     assert_eq!(
         ran(&p, &["overrides"]),
         format!(
-            "{} — words on a funds screen: because\n\
-             Kept the changes to {SAVE_LOAD} — the wallet program's code that handles passwords and passphrases: mine\n",
+            "{} — words on a funds screen: because [not known, counts as an agent; to confirm]\n\
+             Kept the changes to {SAVE_LOAD} — the wallet program's code that handles passwords and passphrases: mine [not known, counts as an agent; to confirm]\n",
             label(&old, "Plain words")
         )
     );
@@ -7454,10 +7525,7 @@ fn overrides_verb_output() {
 
 #[test]
 fn help_names_the_new_verbs() {
-    let o = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"))
-        .arg("--help")
-        .output()
-        .unwrap();
+    let o = studio().arg("--help").output().unwrap();
     let help = String::from_utf8(o.stdout).unwrap();
     for block in [
         "  art [GROUP]                      the art library\n  \
@@ -7600,9 +7668,9 @@ fn rebase_manifest(p: &Project, f: impl FnOnce(String) -> String) -> Project {
 fn funds_screens_come_from_the_manifest() {
     let p = project("funds-list");
     let (yes, no) = (list_of(&p, "screens"), list_of(&p, "not_screens"));
-    assert_eq!((yes.len(), no.len()), (39, 29));
+    assert_eq!((yes.len(), no.len()), (40, 29));
     let of = funds_of(&p);
-    assert_eq!(of.len(), 68);
+    assert_eq!(of.len(), 69);
     for id in &yes {
         assert!(marked(&of, id), "{id} is not funds");
     }
@@ -7882,14 +7950,14 @@ fn funds_function_and_word_list_are_gone() {
     );
 }
 
-// ---- review-studio-p0-s4-1222: RED rows of the reviewer ----
+// ---- Manual changes and saved versions ----
 
 fn hand_warned(p: &Project, path: &str) -> bool {
     zone_check(p).contains(&format!("WARNED {path} (hand)"))
 }
 
 #[test]
-fn rv_c1_a_renamed_or_copied_screen_keeps_its_unexplained_change() {
+fn regression_a_renamed_or_copied_screen_keeps_its_unexplained_change() {
     const Y: &str = "crates/mr-gui-ui/ui/yours";
     let p = project("rv-c1");
     ran(&p, &["new-screen", "Mine"]);
@@ -7913,7 +7981,7 @@ fn rv_c1_a_renamed_or_copied_screen_keeps_its_unexplained_change() {
 }
 
 #[test]
-fn rv_c1_a_copy_of_a_wallet_screen_changed_by_hand_is_a_hand_change() {
+fn regression_a_copy_of_a_wallet_screen_changed_by_hand_is_a_hand_change() {
     let p = project("rv-c1b");
     let start = p.ui_rel("start.slint");
     ran(&p, &["copy-screen", "start", "Plain"]);
@@ -7930,7 +7998,7 @@ fn rv_c1_a_copy_of_a_wallet_screen_changed_by_hand_is_a_hand_change() {
 }
 
 #[test]
-fn rv_i1_a_core_file_put_back_says_undo_cannot_help_and_keeps_a_copy() {
+fn regression_a_core_file_put_back_says_undo_cannot_help_and_keeps_a_copy() {
     let p = project("rv-i1");
     for (path, new) in [(CORE_FILE, false), ("notes.txt", true)] {
         if new {
@@ -7953,7 +8021,7 @@ fn rv_i1_a_core_file_put_back_says_undo_cannot_help_and_keeps_a_copy() {
 }
 
 #[test]
-fn rv_i2_gits_own_file_is_no_file_of_the_project() {
+fn regression_gits_own_file_is_no_file_of_the_project() {
     let src = source_repo("rv-i2");
     let p = made(&src, "trial");
     assert!(p.path(".git").is_file());
@@ -7967,7 +8035,7 @@ fn rv_i2_gits_own_file_is_no_file_of_the_project() {
 }
 
 #[test]
-fn rv_i3_an_edit_after_a_merge_is_studios_own() {
+fn regression_an_edit_after_a_merge_is_studios_own() {
     let src = source_repo("rv-i3");
     let p = made(&src, "trial");
     let start = p.ui_rel("start.slint");
@@ -7983,7 +8051,7 @@ fn rv_i3_an_edit_after_a_merge_is_studios_own() {
 }
 
 #[test]
-fn rv_i4_confirm_names_no_command_that_fails() {
+fn regression_confirm_names_no_command_that_fails() {
     let p = project("rv-i4");
     let nothing = |x: &str| format!("Nothing to confirm: {x} needs no override.");
     for (path, line) in [
@@ -8003,7 +8071,7 @@ fn rv_i4_confirm_names_no_command_that_fails() {
 }
 
 #[test]
-fn rv_i5_the_advice_for_a_file_not_in_the_source_says_delete() {
+fn regression_the_advice_for_a_file_not_in_the_source_says_delete() {
     let p = project("rv-i5");
     let f = "crates/mr-gui-ui/ui/yours/mine.slint";
     ran(&p, &["new-screen", "Mine"]);
@@ -8029,7 +8097,7 @@ fn rv_i5_the_advice_for_a_file_not_in_the_source_says_delete() {
 }
 
 #[test]
-fn rv_i6_a_changed_file_mode_has_a_way_out() {
+fn regression_a_changed_file_mode_has_a_way_out() {
     use std::os::unix::fs::PermissionsExt as _;
     let p = project("rv-i6");
     git(p.root(), &["config", "core.fileMode", "true"]);
@@ -8060,7 +8128,7 @@ fn rv_i6_a_changed_file_mode_has_a_way_out() {
 }
 
 #[test]
-fn rv_i7_what_was_said_of_a_file_put_back_goes_with_it() {
+fn regression_what_was_said_of_a_file_put_back_goes_with_it() {
     let p = project("rv-i7");
     let start = p.ui_rel("start.slint");
     let b = "start.slint#StartScreen/0.0.0.0.0.1.1.0.0";
@@ -8080,7 +8148,7 @@ fn rv_i7_what_was_said_of_a_file_put_back_goes_with_it() {
 /// The entry `confirm` sets names the content of its record, also when the
 /// file is written meanwhile.
 #[test]
-fn rv_i8_confirm_approves_what_its_record_names() {
+fn regression_confirm_approves_what_its_record_names() {
     let p = project("rv-i8");
     let f = "crates/refugium-words/src/wizard.rs";
     hand(&p, f, "// by hand\n");
@@ -8103,7 +8171,7 @@ fn rv_i8_confirm_approves_what_its_record_names() {
 }
 
 #[test]
-fn rv_c1_a_piece_changed_by_hand_and_copied_into_a_screen_of_yours_is_a_hand_change() {
+fn regression_a_piece_changed_by_hand_and_copied_into_a_screen_of_yours_is_a_hand_change() {
     let p = project("rv-c1c");
     yours::new_screen(&p, "Backup check").unwrap();
     let title = by_words(&p, "yours/backup-check.slint", "Backup check");
@@ -8142,7 +8210,7 @@ fn rv_c1_a_piece_changed_by_hand_and_copied_into_a_screen_of_yours_is_a_hand_cha
 }
 
 #[test]
-fn rv_t1_a_free_file_deleted_by_hand_is_a_finding() {
+fn regression_a_free_file_deleted_by_hand_is_a_finding() {
     let p = project("rv-t1");
     // The art library is not part of the source here; in the real one it is.
     std::fs::write(p.path(".git/info/exclude"), "/studio/\n").unwrap();
@@ -8154,7 +8222,7 @@ fn rv_t1_a_free_file_deleted_by_hand_is_a_finding() {
 /// An edit made in two writes (a piece gets a copy of its own, then the look)
 /// is one step, and Undo and Redo take the entries of both writes with it.
 #[test]
-fn rv_t2_undo_of_a_joined_edit_restores_the_entries() {
+fn regression_undo_of_a_joined_edit_restores_the_entries() {
     let p = project("rv-t2");
     yours::new_screen(&p, "Backup check").unwrap();
     let title = by_words(&p, "yours/backup-check.slint", "Backup check");
@@ -8183,7 +8251,7 @@ fn rv_t2_undo_of_a_joined_edit_restores_the_entries() {
     assert_eq!(made_json(&p), after);
 }
 
-// ---- fold-studio-p0-s4-1222: the writing verbs walked against the rule ----
+// ---- Writing commands and the rule for manual edits ----
 
 /// Two nudges in a row are one undo step, but not over a change made by hand
 /// between them: Undo would take that change away with the nudge.
@@ -8692,10 +8760,7 @@ fn promote_follows_the_manifest_paths() {
 
 #[test]
 fn help_names_promote_screen() {
-    let o = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"))
-        .arg("--help")
-        .output()
-        .unwrap();
+    let o = studio().arg("--help").output().unwrap();
     let help = String::from_utf8(o.stdout).unwrap();
     let block = "  rename-screen SCREEN NAME | delete-screen SCREEN\n  \
                  promote-screen SCREEN --override WHY\n                                   \
@@ -9196,13 +9261,31 @@ fn hand_reworded_warning_refuses_build() {
 /// The line the reports give a record.
 fn s7_record(r: &serde_json::Value, phrase: &str) -> String {
     format!(
-        "- {} — {phrase} ({}): {} [{}, {}]\n",
+        "- {} — {phrase} ({}): {} [not known, counts as an agent, {}, {at}; to confirm]\n  \
+         Written by not known, counts as an agent, on the command line, {at}: “{}”\n",
         field(r, "edit"),
         field(r, "path"),
         field(r, "reason"),
         field(r, "via"),
-        field(r, "at"),
+        field(r, "reason"),
+        at = field(r, "at"),
     )
+}
+
+/// A person confirms every reason that waits: no export leaves with one to
+/// confirm (the spec 9.3).
+fn confirm_all(p: &Project) {
+    loop {
+        let waiting = ran(p, &["reasons", "to-confirm", "--json"]);
+        let waiting: Vec<serde_json::Value> = serde_json::from_str(&waiting).unwrap();
+        let Some(r) = waiting.first() else { return };
+        let args = ["confirm-reason", field(r, "id"), "--person", "Pat"];
+        let o = mr_command(p.root(), false, &args)
+            .env("STUDIO_TERMINAL", "1")
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{o:?}");
+    }
 }
 
 /// An export's markdown, written by the engine with pictures that are stubs.
@@ -9256,6 +9339,28 @@ fn overrides_show_in_report_and_exports() {
     let after = s7_report(&p, "v1");
     assert!(after.contains(&want), "{after}");
     assert!(!after.contains("later"), "{after}");
+    // No export leaves with a reason to confirm (the spec 9.3); a person does.
+    let waiting = |screen: Option<&str>| {
+        let shots = &mut |_: &[export::Shot]| vec![];
+        match screen {
+            None => export::todo(&p, "list", shots),
+            Some(s) => export::work_order(&p, s, "order", shots),
+        }
+    };
+    for screen in [None, Some("your-send-two")] {
+        let stop = waiting(screen).unwrap_err().0;
+        assert!(stop.starts_with("Not handed over: 2 reasons "), "{stop}");
+    }
+    for r in records(&p) {
+        let args = ["confirm-reason", field(&r, "id"), "--person", "Pat"];
+        let o = mr_command(p.root(), false, &args)
+            .env("STUDIO_TERMINAL", "1")
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{o:?}");
+    }
+    let line = line.lines().next().unwrap();
+    let line = line.replace("; to confirm]", "; confirmed]");
     for screen in [None, Some("your-send-two")] {
         let md = s7_export(&p, screen);
         let want = format!("## Overrides in this build\n\n{line}");
@@ -9357,7 +9462,7 @@ fn zone_check_could_not_run() {
             .unwrap();
         std::os::unix::fs::symlink(found, bin.join(tool)).unwrap();
     }
-    let o = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"))
+    let o = studio()
         .args(["build", "v1", "--project"])
         .arg(p.root())
         .env("PATH", &bin)
@@ -9441,6 +9546,7 @@ fn s7_a_hand_change_that_moved_is_still_refused() {
 
     let p = start("s7-promote");
     ran(&p, &with_why(&["promote-screen", "your-mine"]));
+    confirm_all(&p);
     s7_refused_by_hand(&p, &mine);
 }
 
@@ -9457,7 +9563,7 @@ fn s7_a_promoted_screen_shows_its_records_and_funds_mark() {
     // One action, with its files under it.
     let r = records(&p);
     let mut lines = format!(
-        "- {}: {} [{}, {}]\n",
+        "- {}: {} [not known, counts as an agent, {}, {}; to confirm]\n",
         field(&r[0], "edit"),
         field(&r[0], "reason"),
         field(&r[0], "via"),
@@ -9467,6 +9573,11 @@ fn s7_a_promoted_screen_shows_its_records_and_funds_mark() {
         let phrase = studio_engine::overrides::phrase(field(r, "kind"));
         lines += &format!("  - {phrase} ({})\n", field(r, "path"));
     }
+    lines += &format!(
+        "  Written by not known, counts as an agent, on the command line, {}: “{}”\n",
+        field(&r[0], "at"),
+        field(&r[0], "reason"),
+    );
     let want = format!("## Overrides in this build\n\n{lines}");
     let (code, out) = s7_save_build(&p);
     assert_eq!(code, Some(0), "{out}");
@@ -9475,7 +9586,9 @@ fn s7_a_promoted_screen_shows_its_records_and_funds_mark() {
         report.contains(&format!("reason given\n\n{lines}")),
         "{report}"
     );
+    confirm_all(&p);
     let md = s7_export(&p, None);
+    let want = want.replace("; to confirm]", "; confirmed]");
     assert!(md.contains(&want), "{md}");
     assert!(md.contains(export::FUNDS), "{md}");
 }
@@ -9848,6 +9961,7 @@ fn s7_a_record_and_new_words_stay_one_line() {
     let (code, out) = s7_save_build(&p);
     assert_eq!(code, Some(0), "{out}");
     let report = s7_report(&p, "v1");
+    confirm_all(&p);
     let todo = s7_export(&p, None);
     for (of, text, heading) in [
         ("report", &report, "## Zone check"),
@@ -9931,8 +10045,8 @@ fn s7_a_refusal_for_reasons_alone_names_the_way_out() {
 // ----------------------------------------------------------- S6 review rows
 
 #[test]
-fn r6_a_name_that_ends_in_screen_is_promoted() {
-    let p = project("r6-screen-name");
+fn regression_a_name_that_ends_in_screen_is_promoted() {
+    let p = project("regression-screen-name");
     ran(&p, &["new-screen", "Backup screen"]);
     ran(&p, &["new-screen", "Backup"]);
     ran(&p, &with_why(&["promote-screen", "your-backup-screen"]));
@@ -9954,9 +10068,9 @@ fn r6_a_name_that_ends_in_screen_is_promoted() {
 }
 
 #[test]
-fn r6_load_names_a_hand_change_over_one_the_version_holds() {
+fn regression_load_names_a_hand_change_over_one_the_version_holds() {
     let file = format!("{UI}/yours/mine.slint");
-    let p = project("r6-load-hand");
+    let p = project("regression-load-hand");
     ran(&p, &["new-screen", "Mine"]);
     hand_at(&p, &file, "\"Back\"", "\"First\"");
     ran(&p, &["save", "v1"]);
@@ -9982,8 +10096,8 @@ fn r6_load_names_a_hand_change_over_one_the_version_holds() {
 }
 
 #[test]
-fn r6_the_advice_on_a_promoted_screens_files_can_be_followed() {
-    let p = project("r6-advice");
+fn regression_the_advice_on_a_promoted_screens_files_can_be_followed() {
+    let p = project("regression-advice");
     ran(&p, &["new-screen", "Mine"]);
     ran(&p, &with_why(&["promote-screen", "your-mine"]));
     let file = format!("{UI}/shell.slint");
@@ -10002,7 +10116,7 @@ fn r6_the_advice_on_a_promoted_screens_files_can_be_followed() {
 }
 
 /// Mine and Other of yours; Mine is in the app's own screens.
-fn r6_promoted(name: &str) -> Project {
+fn regression_promoted(name: &str) -> Project {
     let p = project(name);
     ran(&p, &["new-screen", "Mine"]);
     ran(&p, &["new-screen", "Other"]);
@@ -10011,8 +10125,8 @@ fn r6_promoted(name: &str) -> Project {
 }
 
 #[test]
-fn r6_the_old_page_is_kept_off_a_promoted_screen() {
-    let p = r6_promoted("r6-catch-all");
+fn regression_the_old_page_is_kept_off_a_promoted_screen() {
+    let p = regression_promoted("regression-catch-all");
     let shell = p.read(&format!("{UI}/shell.slint")).unwrap();
     assert!(
         shell.contains(" && ShellBridge.route != Route.your-mine"),
@@ -10021,8 +10135,8 @@ fn r6_the_old_page_is_kept_off_a_promoted_screen() {
 }
 
 #[test]
-fn r6_a_button_wired_after_promote_opens_the_promoted_screen() {
-    let p = r6_promoted("r6-wire");
+fn regression_a_button_wired_after_promote_opens_the_promoted_screen() {
+    let p = regression_promoted("regression-wire");
     let title = by_words(&p, "yours/other.slint", "Other");
     let o = yours::add_piece(&p, &title, "button", Place::After).unwrap();
     ran(&p, &with_why(&["wire", &o.address.unwrap(), "your-mine"]));
@@ -10034,8 +10148,8 @@ fn r6_a_button_wired_after_promote_opens_the_promoted_screen() {
 }
 
 #[test]
-fn r6_the_back_of_a_promoted_screen_is_read_as_a_back() {
-    let p = r6_promoted("r6-back");
+fn regression_the_back_of_a_promoted_screen_is_read_as_a_back() {
+    let p = regression_promoted("regression-back");
     let t = Tree::load(&p).unwrap();
     let backs: Vec<bool> = (0..t.elems.len())
         .filter(|&e| t.elems[e].file == "yours/mine.slint")
@@ -10046,8 +10160,8 @@ fn r6_the_back_of_a_promoted_screen_is_read_as_a_back() {
 }
 
 #[test]
-fn r6_a_note_on_a_later_part_of_the_shell_stays_on_it() {
-    let p = project("r6-shift");
+fn regression_a_note_on_a_later_part_of_the_shell_stays_on_it() {
+    let p = project("regression-shift");
     ran(&p, &["new-screen", "Mine"]);
     for a in ["0.11", "0.12", "1"] {
         ran(
@@ -10086,8 +10200,8 @@ fn r6_a_note_on_a_later_part_of_the_shell_stays_on_it() {
 }
 
 #[test]
-fn r6_a_promoted_screen_needs_no_profile() {
-    let p = r6_promoted("r6-profile");
+fn regression_a_promoted_screen_needs_no_profile() {
+    let p = regression_promoted("regression-profile");
     assert!(!ops::needs_profile(&p, "your-mine"));
 }
 
@@ -11168,7 +11282,7 @@ use studio_engine::overrides::{self, Asked, Dialog, ReviewRow};
 use studio_engine::zones::Finding;
 
 const S9_NEEDS: &str = "Needs a decision";
-const S9_OVERRIDES: &str = "Overrides";
+const S9_OVERRIDES: &str = "Reasons";
 const S9_ORDERS: &str = "Core work orders";
 
 fn s9_finding(path: &str, kind: &'static str) -> Finding {
@@ -11198,7 +11312,7 @@ fn s9_group(p: &Project, group: &str) -> Vec<ReviewRow> {
 
 #[test]
 fn warned_dialog_text_is_the_spec_text() {
-    const RULE: &str = "If you go on, Studio makes it and flags it for review: under Review, in the build report and in every work order.";
+    const RULE: &str = "If you go on, Studio makes it and records your reason. See Reasons in Review, the build report and every work order.";
     assert_eq!(
         overrides::warned_dialog(&[s9_finding("a", "funds-words")], "Hid “Send”"),
         Dialog {
@@ -11252,7 +11366,7 @@ fn warned_dialog_text_is_the_spec_text() {
 
     // "Keep it" asks about what is in the file already.
     let kept = "Kept the changes to a/b.rs";
-    const KEEP: &str = "If you go on, Studio keeps it and flags it for review: under Review, in the build report and in every work order.";
+    const KEEP: &str = "If you go on, Studio keeps it and records your reason. See Reasons in Review, the build report and every work order.";
     assert_eq!(
         overrides::warned_dialog(&[s9_finding("a/b.rs", "hand")], kept).text,
         format!(
@@ -11355,35 +11469,51 @@ fn review_groups_list_overrides_and_core_orders() {
     }
 
     let groups: Vec<String> = s9_lines(&p).into_iter().map(|l| l.0).collect();
-    assert_eq!(
-        groups,
-        [S9_NEEDS, S9_OVERRIDES, S9_OVERRIDES, S9_ORDERS, S9_ORDERS]
-    );
+    assert_eq!(groups, [S9_NEEDS, S9_OVERRIDES, S9_ORDERS, S9_ORDERS]);
     // A program text is no part, so its record has no address; an element's
     // has its own.
     let address = field(records(&p).last().unwrap(), "address").to_owned();
     assert!(address.starts_with("round/send.slint#"), "{address}");
+    // Review has the count; the reasons are in their own list.
     assert_eq!(
         s9_group(&p, S9_OVERRIDES),
+        [ReviewRow {
+            group: S9_OVERRIDES.into(),
+            text: "Reasons by an agent: 2. To confirm: 2. Confirmed: 0, of these not looked at a second time: 0.".into(),
+            path: String::new(),
+            address: String::new(),
+        }]
+    );
+    let listed: Vec<(String, String, Vec<String>)> = studio_engine::reasons::list(&p, "all")
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|r| {
+            let files = r
+                .records
+                .iter()
+                .map(|f| format!("{} ({})", f.path, studio_engine::overrides::phrase(&f.kind)))
+                .collect();
+            (r.edit, r.reason, files)
+        })
+        .collect();
+    assert_eq!(
+        listed,
         [
+            (
+                label(&slint_old, "Plain words"),
+                "because".to_owned(),
+                vec![format!("{SEND} (words on a funds screen)")]
+            ),
             // One action, with what it touched under it.
-            ReviewRow {
-                group: S9_OVERRIDES.into(),
-                text: format!("{}: why not", label(&old, "ok")),
-                path: format!(
-                    "{path} (words on a funds screen)\n{path} (the words of a warning the wallet shows)"
-                ),
-                address: String::new(),
-            },
-            ReviewRow {
-                group: S9_OVERRIDES.into(),
-                text: format!(
-                    "{} — words on a funds screen: because",
-                    label(&slint_old, "Plain words")
-                ),
-                path: SEND.into(),
-                address: address.clone(),
-            },
+            (
+                label(&old, "ok"),
+                "why not".to_owned(),
+                vec![
+                    format!("{path} (words on a funds screen)"),
+                    format!("{path} (the words of a warning the wallet shows)")
+                ]
+            ),
         ]
     );
     let order = |nnn: &str, words: &str| ReviewRow {
@@ -11482,6 +11612,7 @@ fn a_changed_finding_reopens_the_dialog() {
         p.clone()
             .with_override("why not".into(), Via::Window)
             .shown(Asked {
+                promotion: None,
                 label: label(&old, "ok"),
                 will: Some(format!("This changes “{old}” to “ok”.")),
                 findings: shown.to_vec(),
@@ -11701,3 +11832,135 @@ mod rows_jr;
 
 #[path = "real_source_tour/rows.rs"]
 mod rows_tour;
+
+#[path = "real_source_p1/rows.rs"]
+mod rows_p1;
+
+#[path = "real_source_page/rows.rs"]
+mod rows_page;
+
+#[path = "real_source_wish/rows.rs"]
+mod rows_wish;
+
+#[path = "real_source_look/rows.rs"]
+mod rows_look;
+
+#[path = "real_source_hand/rows.rs"]
+mod rows_hand;
+
+/// Test in a child so the user's Git config and the other tests are left alone.
+fn clean_settings(test: &str) -> bool {
+    if std::env::var("STUDIO_CHILD").as_deref() == Ok(test) {
+        return true;
+    }
+    let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
+    std::fs::create_dir_all(&home).unwrap();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    for key in [
+        "GIT_AUTHOR_NAME",
+        "GIT_AUTHOR_EMAIL",
+        "GIT_COMMITTER_NAME",
+        "GIT_COMMITTER_EMAIL",
+        "EMAIL",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT",
+        "STUDIO_PROJECTS",
+        "STUDIO_BUILDS",
+        "XDG_DATA_HOME",
+    ] {
+        child.env_remove(key);
+    }
+    child
+        .args(["--exact", test, "--nocapture"])
+        .env("STUDIO_CHILD", test)
+        .env("HOME", &home)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null");
+    let run = |child: &mut std::process::Command| {
+        let result = child.output().unwrap();
+        assert!(
+            result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"),
+            "{result:?}"
+        );
+    };
+    run(&mut child);
+    if test == "folders_when_nothing_is_set" {
+        run(child
+            .env("XDG_DATA_HOME", home.join("data"))
+            .env("STUDIO_PROJECTS", home.join("other")));
+    }
+    false
+}
+
+fn saved_without_identity(name: &str) -> (PathBuf, Project) {
+    let src = source_repo(name);
+    git(&src, &["config", "--local", "--unset", "user.name"]);
+    git(&src, &["config", "--local", "--unset", "user.email"]);
+    git(&src, &["config", "--local", "user.useConfigOnly", "true"]);
+    let p = made(&src, "plain");
+    std::fs::write(p.path("crates/refugium-words/src/wizard.rs"), "// mine\n").unwrap();
+    versions::save(&p, "v1").unwrap();
+    (src, p)
+}
+
+#[test]
+fn a_newer_source_goes_in_without_a_git_name() {
+    if !clean_settings("a_newer_source_goes_in_without_a_git_name") {
+        return;
+    }
+    let (src, p) = saved_without_identity("newer-unnamed");
+    let file = "crates/refugium-words/src/shell.rs";
+    commit_file(&src, file, "// theirs\n");
+    assert_eq!(
+        open_again(&src, "plain").as_deref(),
+        Some("The newest source was joined with your edits.")
+    );
+    assert_eq!(
+        std::fs::read_to_string(p.path(file)).unwrap(),
+        "// theirs\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(p.path("crates/refugium-words/src/wizard.rs")).unwrap(),
+        "// mine\n"
+    );
+}
+
+#[test]
+fn saved_versions_do_not_name_the_maintainer() {
+    if !clean_settings("saved_versions_do_not_name_the_maintainer") {
+        return;
+    }
+    let (_, p) = saved_without_identity("saved-unnamed");
+    let log = std::process::Command::new("git")
+        .current_dir(p.root())
+        .args(["log", "-1", "--format=%an %ae"])
+        .output()
+        .unwrap();
+    assert!(log.status.success());
+    assert_eq!(
+        String::from_utf8(log.stdout).unwrap().trim(),
+        "Refugium Studio studio@example.invalid"
+    );
+}
+
+#[test]
+fn folders_when_nothing_is_set() {
+    if !clean_settings("folders_when_nothing_is_set") {
+        return;
+    }
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    if std::env::var_os("XDG_DATA_HOME").is_some() {
+        assert_eq!(studio_engine::projects::projects_dir(), home.join("other"));
+        assert_eq!(
+            studio_engine::build::builds_dir(),
+            home.join("data/refugium-studio/builds")
+        );
+    } else {
+        let root = home.join(".local/share/refugium-studio");
+        assert_eq!(
+            studio_engine::projects::projects_dir(),
+            root.join("projects")
+        );
+        assert_eq!(studio_engine::build::builds_dir(), root.join("builds"));
+    }
+}

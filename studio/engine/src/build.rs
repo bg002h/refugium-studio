@@ -13,10 +13,7 @@ use crate::{check, flags, hand, ops, overrides, texts, versions};
 
 /// Where builds go.
 pub fn builds_dir() -> PathBuf {
-    std::env::var_os("STUDIO_BUILDS").map_or_else(
-        || PathBuf::from("/scratch/cache/studio-builds"),
-        PathBuf::from,
-    )
+    crate::projects::data_dir("STUDIO_BUILDS", "builds")
 }
 
 /// The folder a version is built in, and its program.
@@ -136,7 +133,7 @@ pub fn progress_line(minutes: u64, done: Option<(u32, u32)>, part: &str) -> Stri
         s += &format!(", {done} of {all} parts done");
     }
     if !part.is_empty() {
-        s += &format!(" (now {part})");
+        s += &format!(" (last started: {part})");
     }
     s
 }
@@ -342,7 +339,7 @@ fn papers(p: &Project, name: &str, commit: &str, zone: &str, out: &Path) -> Resu
     let records: Vec<overrides::Record> =
         serde_json::from_str(&read(overrides::path())).unwrap_or_default();
     r.push_str("\n## Overrides: Warned edits made anyway, with the reason given\n\n");
-    r.push_str(&overrides::report_list(&records));
+    r.push_str(&crate::reasons::report_list(&records));
     r.push_str(&format!("\n## Zone check\n\n{zone}\n"));
     r.push_str("\n## Notes\n\n");
     list(

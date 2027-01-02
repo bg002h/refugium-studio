@@ -3,12 +3,16 @@
 
 mod app;
 mod ask;
+mod label;
 mod look;
+mod reasons_tab;
+mod wish;
 mod work;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
@@ -22,7 +26,8 @@ use studio_engine::own::{self, Aim};
 use studio_engine::screens::{self, Screen};
 use studio_engine::seen::Seen;
 use studio_engine::{
-    Project, art, build, copy, export, journal, projects, reach, shots, versions, yours,
+    Project, art, build, copy, export, handover, journal, page, projects, reach, shots, versions,
+    wishes, yours, zones,
 };
 use work::{Cache, Job, Lists};
 
@@ -75,6 +80,9 @@ type StyleBoxes = (String, i32, i32, String, i32);
 /// Width, side, colour, its number.
 type ArtBoxes = (String, i32, i32, String);
 
+/// The report writer with its progress callback.
+type PageWriter = fn(&Project, &mut dyn FnMut(&str)) -> studio_engine::Result<page::Written>;
+
 struct Drag {
     last: Instant,
     over: Option<(f32, f32)>,
@@ -108,12 +116,23 @@ struct Ui {
     style_was: StyleBoxes,
     art_was: ArtBoxes,
     info: Option<String>,
+    /// How often the lists were read again: a change was made.
+    changes: u64,
+    /// The row of old pages is open. Not kept: each start has it closed.
+    old_open: bool,
+    /// The part and the change the labels of the Part tab are for.
+    may_for: Option<(String, u64)>,
+    /// What the labels asked about, to ask again for another target.
+    may_part: Option<label::Part>,
+    may_gen: u64,
+    wire_gen: u64,
     lib: Vec<art::Piece>,
     thumbs: HashMap<PathBuf, slint::Image>,
     picked: String,
     seen: Seen,
     stamp: String,
     busy: bool,
+    edit_clock: Option<(Instant, &'static str)>,
     after: After,
     drag: Option<Drag>,
     /// Where the app's contents are on the display.
@@ -129,11 +148,34 @@ struct Ui {
     look: (String, String),
     building: bool,
     exporting: bool,
+    handed: Option<Arc<handover::Handed>>,
+    /// The card `Hand it over` shows a stop that names reasons.
+    hand_stop: bool,
+    /// The page “What I changed” is being made.
+    changing: bool,
+    /// A late browser error belongs only to the page that opened it.
+    page_run: u64,
     designs: Vec<DesignWindow>,
     /// The screen whose name the rename box holds.
     named: String,
+    /// The wishes, or why they cannot be read.
+    wishes: Result<Vec<studio_engine::wishes::Row>, String>,
+    /// The screens whose wish for the whole shows on a funds screen.
+    wish_funds: HashSet<String>,
+    /// The same of the selected part.
+    part_funds: bool,
+    /// The files the Part card and the This screen card were drawn from.
+    part_stamp: String,
+    screen_stamp: String,
+    /// The part the wish box's words are for.
+    wished_part: String,
+    /// The box to empty when the wish is written: that of the whole screen or
+    /// of the part.
+    wish_sent: Option<bool>,
     /// The open dialog.
     asking: Option<ask::Asking>,
+    /// Where a person's name is kept for the next start.
+    person_file: PathBuf,
     /// What an edit's caller moved before asking for it.
     prior: Option<ask::Before>,
     /// The screen each copy was made from, kept when the copy goes.
@@ -142,6 +184,8 @@ struct Ui {
     review_run: u64,
     /// The screens that can be put in the app's own screens.
     promotable: HashSet<String>,
+    /// The Reasons tab.
+    reasons: reasons_tab::Tab,
 }
 
 thread_local!(static UI: RefCell<Option<Ui>> = const { RefCell::new(None) });
@@ -168,6 +212,17 @@ fn rows<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
 }
 
+/// A stop as the card shows it: a line that names a reason carries its ID, and
+/// so its `Go to it`.
+fn stop_lines(said: &str, named: &[(String, String)]) -> Vec<LineRow> {
+    said.lines()
+        .map(|l| {
+            let id = named.iter().find(|n| n.1 == l);
+            line(l, id.map_or("", |n| &n.0), "")
+        })
+        .collect()
+}
+
 fn line(text: &str, address: &str, small: &str) -> LineRow {
     LineRow {
         text: text.into(),
@@ -192,6 +247,7 @@ fn text_row(t: &ops::TextItem) -> TextRow {
         place: (&t.place).into(),
         program: t.program,
         core: t.core,
+        all_core: false,
         places: rows(t.same.iter().map(|s| line(&s.place, &s.id, "")).collect()),
         unsure: t.unsure,
         count: t.same.len() as i32,
@@ -208,6 +264,27 @@ fn text_row(t: &ops::TextItem) -> TextRow {
 impl Ui {
     fn g(&self) -> Studio<'_> {
         self.win.global::<Studio>()
+    }
+
+    fn refuse_words(&self, id: &str) {
+        let g = self.g();
+        for model in [g.get_texts(), g.get_placeholders()] {
+            // Recreate just the refused editor. Assigning its old text alone
+            // leaves the paste in TextEdit's own undo and redo history.
+            let Some(rows) = model.as_any().downcast_ref::<VecModel<TextRow>>() else {
+                continue;
+            };
+            for (i, row) in rows.iter().enumerate() {
+                if row.id == id || (row.unsure && row.places.iter().any(|p| p.address == id)) {
+                    rows.remove(i);
+                    rows.insert(i, row);
+                }
+            }
+        }
+        self.say(
+            "Those look like seed words or a secret key. The previous words are back.",
+            true,
+        );
     }
 
     /// What happened to the project as it was opened.
@@ -232,6 +309,7 @@ impl Ui {
     }
 
     fn busy(&mut self, on: bool) {
+        self.edit_clock = None;
         self.busy = on;
         self.g().set_busy(on);
     }
@@ -245,7 +323,38 @@ impl Ui {
     }
 
     fn job(&self, f: impl FnOnce(&Project, &mut Cache) -> work::Done + Send + 'static) {
-        let _ = self.jobs.send(Box::new(f));
+        self.job_or(|u| u.say("Studio could not read the project.", true), f);
+    }
+
+    fn job_or(
+        &self,
+        failed: impl FnOnce(&mut Ui) + Send + 'static,
+        f: impl FnOnce(&Project, &mut Cache) -> work::Done + Send + 'static,
+    ) {
+        let job = Job {
+            run: Box::new(f),
+            failed: Box::new(failed),
+        };
+        if let Err(e) = self.jobs.send(job) {
+            later(e.0.failed);
+        }
+    }
+
+    fn build_stopped(&mut self) {
+        self.busy(false);
+        self.after = After::default();
+        self.say(
+            "Studio could not rebuild the app. Check your project before trying again.",
+            true,
+        );
+    }
+
+    fn refresh_stopped(&mut self) {
+        self.busy(false);
+        self.say(
+            "Studio could not show the latest changes. Reopen the project.",
+            true,
+        );
     }
 
     /// Copy a screen into Your screens and show the copy.
@@ -260,6 +369,7 @@ impl Ui {
     }
 
     fn edited(&mut self, o: Outcome, fresh: Fresh, ours: bool) {
+        self.earlier_hand();
         // Read with the edit itself: the lists on screen are as the line says at
         // the moment it says it.
         match fresh.lists {
@@ -300,8 +410,17 @@ impl Ui {
             go,
         };
         self.stamp = fresh.stamp;
+        // The wish is written: its box is empty again.
+        if ours && let Some(whole) = self.wish_sent.take() {
+            if whole {
+                self.g().set_screen_wish_words("".into());
+            } else {
+                self.g().set_wish_words("".into());
+            }
+        }
         // It was about what was there before.
         self.g().set_compare_text("".into());
+        self.reasons_again(!ours);
         match fresh.seen {
             // A file put back stays, whether or not the program then builds.
             Ok(seen) => self.follow(seen, ours && !o.stays),
@@ -382,7 +501,7 @@ impl Ui {
         let build = self.build;
         // The newest edit the window knows of: only that one is taken back.
         let made = self.stamp.clone();
-        self.job(move |p, _| {
+        self.job_or(Self::build_stopped, move |p, _| {
             // Looked at before the build: a change that arrives while it runs is
             // not in the app, and is built next.
             let before = (journal::stamp(p), Seen::of(p));
@@ -549,6 +668,7 @@ impl Ui {
                         .find(|x| x.route == r && x.needs.is_empty())
                 {
                     self.cur = x.id.clone();
+                    self.show_old();
                     self.list_screens();
                     self.screen();
                 }
@@ -683,7 +803,7 @@ impl Ui {
                         });
                     }
                 }
-                "1" | "2" | "3" | "4" | "5" | "6" => {
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" => {
                     self.g().set_tab(k.parse::<i32>().unwrap_or(1) - 1);
                 }
                 _ => return false,
@@ -819,8 +939,18 @@ impl Ui {
         }
         out
     }
+    /// The page on show is an old one: its heading is open.
+    fn show_old(&mut self) {
+        let old = |s: &Screen| s.id == self.cur && s.kind == "old" && !s.yours;
+        self.old_open |= self.screens.iter().any(old);
+    }
 
     fn jump(&mut self, id: &str) {
+        if id == "#head-old" {
+            self.old_open = !self.old_open;
+            self.list_screens();
+            return;
+        }
         let Some(s) = self.screens.iter().find(|s| s.id == id).cloned() else {
             return;
         };
@@ -828,6 +958,7 @@ impl Ui {
             self.acted();
         }
         self.cur = s.id.clone();
+        self.show_old();
         self.part(None);
         self.send(&json!({"cmd": "go", "id": s.id, "route": s.route, "needs": s.needs}));
         self.list_screens();
@@ -866,6 +997,10 @@ impl Ui {
     }
 
     fn listed(&mut self, l: Lists) {
+        self.changes += 1;
+        if self.hand_stop {
+            self.hand_now();
+        }
         let first = self.screens.is_empty();
         self.screens = l.screens;
         self.promotable = l.promotable;
@@ -897,6 +1032,8 @@ impl Ui {
             })
             .collect();
         self.notes = l.notes;
+        self.wishes = l.wishes;
+        self.wish_funds = l.wish_funds;
         let titles = |a: &str| l.titles.get(a).cloned().unwrap_or_default();
         {
             let g = self.g();
@@ -964,8 +1101,12 @@ impl Ui {
         if self.cur.is_empty() {
             self.cur = "start".into();
         }
+        if first {
+            self.show_old();
+        }
         self.list_screens();
         self.screen();
+        self.show_wishes();
         self.review();
         if self.app.is_none() && first {
             self.rebuild(false);
@@ -1024,7 +1165,11 @@ impl Ui {
                 };
                 ScreenRow {
                     id: (&s.id).into(),
-                    title: (&s.title).into(),
+                    title: if s.kind == "old" && !want.is_empty() {
+                        format!("{} (old page)", s.title).into()
+                    } else {
+                        (&s.title).into()
+                    },
                     kind: (&s.kind).into(),
                     ways: ways.into(),
                     none: w.is_empty(),
@@ -1050,7 +1195,19 @@ impl Ui {
             let mine = self.screens.iter().filter(|s| s.yours).count();
             let mut out = vec![head("#head-original", "Original screens")];
             let (theirs, ours) = v.split_at(v.len() - mine);
-            out.extend_from_slice(theirs);
+            // The old pages stand under one row at the end (SPEC §8).
+            let (old, theirs): (Vec<ScreenRow>, Vec<ScreenRow>) =
+                theirs.iter().cloned().partition(|r| r.kind == "old");
+            out.extend(theirs);
+            if !old.is_empty() {
+                let mark = if self.old_open { "▾" } else { "▸" };
+                let mut fold = head("#head-old", &format!("{mark} Old pages ({})", old.len()));
+                fold.kind = "fold".into();
+                out.push(fold);
+                if self.old_open {
+                    out.extend(old);
+                }
+            }
             out.push(head("#head-yours", "Your screens"));
             if mine == 0 {
                 out.push(head(
@@ -1066,18 +1223,30 @@ impl Ui {
         let at = v.iter().position(|r| r.current);
         // The same rows stay, so the list keeps its place and the keyboard.
         let m = self.g().get_screens();
-        if m.row_count() == v.len()
-            && v.iter()
-                .enumerate()
-                .all(|(i, r)| m.row_data(i).is_some_and(|o| o.id == r.id))
-        {
-            for (i, r) in v.into_iter().enumerate() {
-                if m.row_data(i).as_ref() != Some(&r) {
-                    m.set_row_data(i, r);
+        let old: Vec<SharedString> = m.iter().map(|r| r.id).collect();
+        let front = old.iter().zip(&v).take_while(|(a, b)| **a == b.id).count();
+        let back = (old[front..].iter().rev())
+            .zip(v[front..].iter().rev())
+            .take_while(|(a, b)| **a == b.id)
+            .count();
+        // Rows only came or only went, at one place (a heading opened or closed).
+        let kept = front + back;
+        match m.as_any().downcast_ref::<VecModel<ScreenRow>>() {
+            Some(list) if kept > 0 && kept == old.len().min(v.len()) => {
+                for _ in v.len()..old.len() {
+                    list.remove(front);
+                }
+                let came = v.len().saturating_sub(old.len());
+                for (i, r) in v.iter().enumerate().skip(front).take(came) {
+                    list.insert(i, r.clone());
+                }
+                for (i, r) in v.into_iter().enumerate() {
+                    if m.row_data(i).as_ref() != Some(&r) {
+                        m.set_row_data(i, r);
+                    }
                 }
             }
-        } else {
-            self.g().set_screens(rows(v));
+            _ => self.g().set_screens(rows(v)),
         }
         if let Some(i) = at {
             self.g().set_current_screen(i as i32);
@@ -1136,6 +1305,8 @@ impl Ui {
         );
         if self.named != s.id {
             g.set_screen_name((&s.title).into());
+            // Words typed about one screen are not asked about another.
+            g.set_screen_wish_words("".into());
         }
         let r = self.ways.get(&s.id);
         g.set_screen_instead(r.and_then(|r| r.instead.as_deref()).unwrap_or("").into());
@@ -1160,6 +1331,8 @@ impl Ui {
         g.set_screen_note(n.map_or("", |n| &n.text).into());
         let id = s.id.clone();
         self.named = id;
+        self.screen_stamp = page::source_stamp(&self.p).unwrap_or_default();
+        self.show_wishes();
     }
 
     /// Show the part at `a`, or none.
@@ -1176,11 +1349,19 @@ impl Ui {
         let (shown, others) = (self.shown.clone(), self.others.clone());
         let gone = self.gone.clone();
         self.job(move |p, c| {
+            // Taken before the part is read: what the card shows is no newer.
+            let stamp = page::source_stamp(p).unwrap_or_default();
             let r = c.info(p, &a, &shown, &others, &gone);
+            // When it cannot be told, it is taken to be on a funds screen.
+            let funds = (c.tree(p))
+                .and_then(|t| Ok(wishes::on_funds(t, &screens::list(p, t)?, &a)))
+                .unwrap_or(true);
             Box::new(move |u: &mut Ui| {
                 if u.selected.as_deref() != Some(&a) {
                     return;
                 }
+                u.part_stamp = stamp;
+                u.part_funds = funds;
                 match r {
                     Ok(i) => u.inspected(&i),
                     Err(_) => u.part(None),
@@ -1189,8 +1370,168 @@ impl Ui {
         });
     }
 
+    /// The screen the button card asks about: the one chosen in the list, or
+    /// the first the button does not open now.
+    fn asked_route(&self, i: &Info) -> Option<String> {
+        i.button.as_ref()?;
+        let chosen = (self.g().get_target() as usize).checked_sub(1);
+        let opens = i.press.as_ref().map_or(&[][..], |p| &p.opens[..]);
+        match chosen {
+            Some(n) => self.targets().nth(n),
+            None => self.targets().find(|s| !opens.contains(&s.route)),
+        }
+        .map(|s| s.route.clone())
+    }
+
+    fn label_notice(&self, part: &label::Part, notice: label::Line, wire: bool) {
+        let g = self.g();
+        let one = |on: bool| rows(on.then(|| label::shown(&notice)).into_iter().collect());
+        let boxes = |v: &[label::WordsBox]| {
+            let w = label::Words {
+                lines: vec![notice.clone()],
+                places: vec![],
+            };
+            rows(v.iter().map(|_| label::box_of(&w)).collect())
+        };
+        g.set_may_words(boxes(&part.words));
+        g.set_may_holders(boxes(&part.holders));
+        g.set_may_hide(one(part.hide));
+        g.set_may_look(one(part.look.is_some()));
+        if wire {
+            g.set_may_wire(one(part.wire.is_some()));
+        }
+    }
+
+    /// Ask `may` about each control of the part on show, away from this thread:
+    /// again when the part or the way it was reached is another, or a change was
+    /// made.
+    fn labels(&mut self, i: &Info) {
+        let on_yours = self.screens.iter().any(|s| s.id == self.cur && s.yours);
+        let way = (self.through(), &self.shown, &self.others, on_yours);
+        let now = serde_json::to_string(&(i, way)).unwrap_or_default();
+        let key = (now, self.changes);
+        if self.may_for.as_ref() == Some(&key) {
+            return;
+        }
+        self.may_for = Some(key);
+        let ours = self.p.ui_rel(&self.p.manifest().yours_slash());
+        let boxes = |v: &[ops::TextItem]| -> Vec<label::WordsBox> {
+            v.iter()
+                .map(|t| {
+                    let same = !on_yours || t.id.starts_with(&ours);
+                    label::WordsBox {
+                        id: t.id.clone(),
+                        words: t.words.clone(),
+                        places: (t.same.iter().filter(|_| same))
+                            .map(|s| s.id.clone())
+                            .collect(),
+                        unsure: t.unsure && same,
+                        core: t.core,
+                    }
+                })
+                .collect()
+        };
+        let g = self.g();
+        let all = g.get_style_all() && !g.get_style_shared().is_empty();
+        let part = label::Part {
+            chain: self.through(),
+            address: i.address.clone(),
+            shown: self.shown.clone(),
+            others: self.others.clone(),
+            words: boxes(&i.texts),
+            holders: i.placeholder.as_ref().map_or(vec![], |h| boxes(&h.texts)),
+            hide: !i.hidden,
+            look: i.style.is_some().then_some(all),
+            wire: self.asked_route(i),
+        };
+        // T-36 where each answer will stand.
+        self.label_notice(&part, label::looking(), true);
+        self.may_gen += 1;
+        self.wire_gen += 1;
+        let (gen_, wire_) = (self.may_gen, self.wire_gen);
+        let p = self.p.clone();
+        self.may_part = Some(part.clone());
+        let failed = move |u: &mut Ui| {
+            if u.may_gen == gen_
+                && let Some(part) = &u.may_part
+            {
+                u.label_notice(part, label::stopped(), u.wire_gen == wire_);
+                u.may_for = None;
+            }
+        };
+        work::spawn(failed, move || {
+            let said = label::ask(&p, &part);
+            later(move |u| {
+                if u.may_gen != gen_ {
+                    return;
+                }
+                let g = u.g();
+                let lines = |v: &[label::Line]| rows(v.iter().map(label::shown).collect());
+                g.set_may_words(rows(said.words.iter().map(label::box_of).collect()));
+                g.set_may_holders(rows(said.holders.iter().map(label::box_of).collect()));
+                g.set_may_hide(lines(&said.hide));
+                g.set_may_look(lines(&said.look));
+                if u.wire_gen == wire_ {
+                    g.set_may_wire(lines(&said.wire));
+                }
+                // The window's walk waits for this: the panel stands still now.
+                eprintln!("labels: {}", part.address);
+            });
+        });
+    }
+
+    /// Another screen was chosen in the button's list.
+    fn target_chosen(&mut self) {
+        let Some(mut part) = self.may_part.clone() else {
+            return;
+        };
+        let chosen = (self.g().get_target() as usize).checked_sub(1);
+        let Some(route) = chosen.and_then(|n| self.targets().nth(n).map(|s| s.route.clone()))
+        else {
+            return;
+        };
+        if part.wire.as_ref() == Some(&route) {
+            return;
+        }
+        part.wire = Some(route);
+        self.may_part = Some(part.clone());
+        self.g()
+            .set_may_wire(rows(vec![label::shown(&label::looking())]));
+        self.wire_gen += 1;
+        let gen_ = self.wire_gen;
+        let p = self.p.clone();
+        let failed = move |u: &mut Ui| {
+            if u.wire_gen == gen_ {
+                u.g()
+                    .set_may_wire(rows(vec![label::shown(&label::stopped())]));
+                u.may_for = None;
+            }
+        };
+        work::spawn(failed, move || {
+            let said = label::wire(&p, &part);
+            later(move |u| {
+                if u.wire_gen == gen_ {
+                    let said = said.iter().map(label::shown).collect();
+                    u.g().set_may_wire(rows(said));
+                }
+            });
+        });
+    }
+
     fn inspected(&mut self, i: &Info) {
+        self.panel(i);
+        self.labels(i);
+    }
+
+    fn panel(&mut self, i: &Info) {
         self.selected = Some(i.address.clone());
+        // Words typed about one part are not asked about another.
+        if self.wished_part != i.address {
+            self.wished_part.clone_from(&i.address);
+            self.g().set_wish_words("".into());
+        }
+        self.g().set_part_wish_funds(self.part_funds);
+        self.show_wishes();
         self.g().set_trail(rows(self.crumbs()));
         let now = serde_json::to_string(i).unwrap_or_default();
         // The same part as before: what is being typed stays.
@@ -1249,6 +1590,11 @@ impl Ui {
         // On a screen of yours, words kept in an original get no "everywhere":
         // a change there changes this screen only (`own::here`).
         let ours = self.p.ui_rel(&self.p.manifest().yours_slash());
+        let p = &self.p;
+        let core = |id: &str| {
+            let file = id.rsplit_once(':').map_or(id, |x| x.0);
+            p.manifest().zone_of(file) == zones::Zone::Core
+        };
         let words = |v: &[ops::TextItem]| {
             rows(
                 v.iter()
@@ -1258,7 +1604,9 @@ impl Ui {
                             t.same.clear();
                             t.unsure = false;
                         }
-                        text_row(&t)
+                        let mut row = text_row(&t);
+                        row.all_core = t.core && (t.unsure || t.same.iter().all(|s| core(&s.id)));
+                        row
                     })
                     .collect(),
             )
@@ -1338,6 +1686,7 @@ impl Ui {
         g.set_has_button(i.button.is_some());
         // A button Studio knows nothing behind: say so, not the last one's words.
         g.set_button_does("It does nothing yet.".into());
+        g.set_button_details("".into());
         if let Some(pr) = &i.press {
             let opens: Vec<String> = pr
                 .opens
@@ -1355,13 +1704,20 @@ impl Ui {
                 format!("It opens {}.", opens.join(", "))
             };
             if !pr.work.is_empty() {
-                t += if t.is_empty() { "" } else { " " };
-                t += "It also does work in the app: ";
-                t += &pr.work.join("; ");
-                t += ". Making it open a screen drops that work and gets a flag.";
-                if opens.is_empty() {
-                    t = t.replace("It also does", "It does");
-                }
+                // Describe the action, independent of the editable label.
+                let guide = pr.work.iter().any(|line| {
+                    line.split_once('=').is_some_and(|(key, value)| {
+                        key.trim() == "HelpBridge.explainer-open" && value.trim() == "true"
+                    })
+                });
+                t += match (t.is_empty(), guide) {
+                    (true, true) => "It opens the guide.",
+                    (false, true) => " It also opens the guide.",
+                    (true, false) => "It does work in the app.",
+                    (false, false) => " It also does work in the app.",
+                };
+                t += " Making it open a screen drops that work and gets a flag.";
+                g.set_button_details(pr.work.join("\n").into());
             }
             if pr.back {
                 t = "It goes back to the screen it was opened from.".into();
@@ -1714,7 +2070,13 @@ impl Ui {
         self.g()
             .set_build_text(format!("Building “{name}”…").into());
         let p = self.p.clone();
-        std::thread::spawn(move || {
+        let failed = |u: &mut Ui| {
+            u.building = false;
+            let text = "Studio could not finish the build.";
+            u.g().set_build_text(text.into());
+            u.say(text, true);
+        };
+        work::spawn(failed, move || {
             let n = name.clone();
             let r = build::build(&p, &name, &mut |s| {
                 let t = format!("“{n}”: {s}…");
@@ -1736,52 +2098,178 @@ impl Ui {
         });
     }
 
-    /// Write the to-do list, or the work order of the screen `work`, with
-    /// pictures from a second run of Studio's app.
-    fn export(&mut self, work: Option<String>, name: String) {
+    /// Retain the folder name after an edit or a failed comparison.
+    fn earlier_hand(&mut self) {
+        if let Some(x) = self.handed.take() {
+            self.g().set_export_text(
+                format!(
+                    "Earlier hand-over at {}. Hand it over again before sending.",
+                    x.dir.display()
+                )
+                .into(),
+            );
+        }
+    }
+
+    fn ready_hand(&mut self, x: Arc<handover::Handed>) {
+        let mut text = x.done();
+        for m in &x.missing {
+            text.push_str(&format!("\nNo picture: {m}"));
+        }
+        self.handed = Some(x);
+        self.g().set_export_text(text.into());
+    }
+
+    /// Hand it over (the spec 9): the folder, or what stops it, in the card.
+    fn hand_over(&mut self, name: String) {
         if self.exporting {
             self.say("An export is being written.", true);
             return;
         }
         self.exporting = true;
+        self.handed = None;
         let g = self.g();
         g.set_exporting(true);
-        g.set_export_text("Writing the export and taking its pictures…".into());
+        g.set_export_text("".into());
+        g.set_hand_lines(ModelRc::default());
+        self.hand_stop = false;
         let p = self.p.clone();
-        std::thread::spawn(move || {
+        let failed = |u: &mut Ui| {
+            u.exporting = false;
+            u.g().set_exporting(false);
+            let text = "Studio could not finish the handover. Do not send this folder.";
+            u.g().set_export_text(text.into());
+            u.say(text, true);
+        };
+        work::spawn(failed, move || {
             let mut shoot = |s: &[export::Shot]| shots::take(&p, s);
-            let r = match &work {
-                None => export::todo(&p, &name, &mut shoot),
-                Some(id) => export::work_order(&p, id, &name, &mut shoot),
+            let mut told = |t: &str| {
+                let t = t.to_owned();
+                later(move |u| u.g().set_export_text(t.into()));
+            };
+            let r = handover::make(&p, &name, &mut shoot, &mut told);
+            // Each reason a stop names gets its button.
+            let named = match &r {
+                Ok(_) => Ok(vec![]),
+                Err(_) => handover::named(&p),
             };
             later(move |u| {
                 u.exporting = false;
                 u.g().set_exporting(false);
-                let t = match r {
+                let stop = match r {
                     Ok(x) => {
-                        let mut t = format!(
-                            "Written: {}\nPictures: {}",
-                            x.markdown.display(),
-                            x.dir.join("pictures").display()
-                        );
-                        if x.first.starts_with(export::NOT_TRIED) {
-                            t = format!(
-                                "Not tried in a build yet, and the export says so first.\n{t}"
-                            );
-                        }
-                        for m in &x.missing {
-                            t.push_str(&format!("\nNo picture: {m}"));
-                        }
                         u.say(&format!("Exported to {}", x.dir.display()), false);
-                        t
+                        u.ready_hand(Arc::new(x));
+                        vec![]
                     }
                     Err(e) => {
-                        u.say(&e.0, true);
-                        format!("Not exported: {}", e.0)
+                        u.say(e.0.lines().next().unwrap_or_default(), true);
+                        let named = named.unwrap_or_else(|why| {
+                            u.say(&why.0, true);
+                            vec![]
+                        });
+                        let lines = stop_lines(&e.0, &named);
+                        u.hand_stop = lines.iter().any(|l| !l.address.is_empty());
+                        u.g().set_export_text("".into());
+                        lines
                     }
                 };
-                u.g().set_export_text(t.into());
+                let g = u.g();
+                g.set_hand_lines(ModelRc::new(VecModel::from(stop)));
             });
+        });
+    }
+
+    /// The card's stop for reasons to confirm, as it reads now: one that was
+    /// confirmed is named no longer, and with none left the stop goes.
+    fn hand_now(&mut self) {
+        self.job(move |p, _| {
+            let now = handover::reasons_stop(p);
+            Box::new(move |u: &mut Ui| {
+                // Pressed again meanwhile: that answer stands.
+                if !u.hand_stop || u.exporting {
+                    return;
+                }
+                let lines = match now {
+                    Ok(Some((said, named))) => stop_lines(&said, &named),
+                    Ok(None) => vec![],
+                    // Not being able to say is never "nothing is left".
+                    Err(e) => vec![line(&e.0, "", "")],
+                };
+                u.hand_stop = !lines.is_empty();
+                u.g().set_hand_lines(ModelRc::new(VecModel::from(lines)));
+            })
+        });
+    }
+
+    /// Write the page “What I changed” and open it in the browser; an agent's
+    /// window opens nothing (the spec 6.5).
+    fn show_changed(&mut self) {
+        self.show_changed_with(page::write);
+    }
+
+    fn page_finished(&mut self, result: Option<studio_engine::Result<page::Written>>, open: bool) {
+        const FAILED: &str =
+            "Studio could not make this page. Nothing in your project was changed.";
+        self.changing = false;
+        self.g().set_changing(false);
+        let text = match result {
+            None => FAILED.to_owned(),
+            // No changes or a concurrent edit has its own explanation.
+            Some(Err(e)) if matches!(e.0.as_str(), page::NOTHING | page::MOVED_ON) => e.0,
+            Some(Err(e)) => format!("{FAILED}\n{}", e.0),
+            Some(Ok(w)) => {
+                let written = format!("Written: {}", w.path.display());
+                if open {
+                    Self::open_page(self.page_run, w.path, written.clone());
+                }
+                written
+            }
+        };
+        self.g().set_changed_text(text.into());
+    }
+
+    fn show_changed_with(&mut self, write: PageWriter) {
+        if self.changing {
+            self.say("An export is being written.", true);
+            return;
+        }
+        self.changing = true;
+        self.page_run += 1;
+        let g = self.g();
+        g.set_changing(true);
+        g.set_changed_text("Working...".into());
+        let p = self.p.clone();
+        let open = p.who().kind != studio_engine::who::Kind::Agent;
+        let failed = |u: &mut Ui| u.page_finished(None, false);
+        work::spawn(failed, move || {
+            let r = write(&p, &mut |t| {
+                let t = t.to_owned();
+                later(move |u| u.g().set_changed_text(t.into()));
+            });
+            later(move |u| u.page_finished(Some(r), open));
+        });
+    }
+
+    // It may stay as long as the browser does: the window goes on.
+    fn open_page(run: u64, path: PathBuf, written: String) {
+        let failed = move |u: &mut Ui| {
+            if u.page_run == run {
+                u.g().set_changed_text(
+                    format!("{written}\nStudio could not open it. Open it in a browser.").into(),
+                );
+            }
+        };
+        work::spawn(failed.clone(), move || {
+            let opened = std::process::Command::new("xdg-open")
+                .arg(path)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            if !opened.is_ok_and(|s| s.success()) {
+                later(failed);
+            }
         });
     }
 
@@ -1806,18 +2294,38 @@ impl Ui {
 
     /// Edits made from the command line show here too.
     fn poll(&mut self) {
+        if let Some((since, action)) = self.edit_clock {
+            let seconds = since.elapsed().as_secs();
+            if seconds > 0 {
+                let unit = if seconds == 1 { "second" } else { "seconds" };
+                let status = format!("{action} ({seconds} {unit})…");
+                if self.g().get_status().as_str() != status {
+                    self.say(&status, false);
+                }
+            }
+        }
         // With no app, after a build that failed, a change is built.
         if self.busy || self.asking.is_some() || (self.app.is_some() && !self.ready) {
             return;
         }
         let s = journal::stamp(&self.p);
         if s == self.stamp {
+            // While Review stays open, notice ordinary external edits too.
+            // Only compare directory marks here. Review checks the tree on
+            // its worker, including changes that the marks cannot distinguish.
+            if self.handed.is_some()
+                && self.g().get_tab() == 3
+                && !Seen::of(&self.p).is_ok_and(|s| s == self.seen)
+            {
+                self.earlier_hand();
+                self.review();
+            }
             return;
         }
         self.stamp = s;
         self.busy(true);
         let reviewing = self.g().get_tab() == 3;
-        self.job(move |p, c| {
+        self.job_or(Self::refresh_stopped, move |p, c| {
             let fresh = Fresh::read(p, c, reviewing);
             Box::new(move |u: &mut Ui| {
                 let o = Outcome {
@@ -1918,8 +2426,23 @@ fn wire_up(win: &StudioWindow) {
             }
         });
     });
+    g.on_ask_wish(|whole| later(move |u| u.ask_wish(whole)));
+    g.on_change_wish(|whole, id| later(move |u| u.change_wish(whole, id.into())));
+    g.on_mark_wish(|id, what| later(move |u| u.mark_wish(id.into(), what)));
+    g.on_go_wish(|a, s| later(move |u| u.go_wish(&a, &s)));
     g.on_go_way(|a| later(move |u| u.go_part(&a)));
     g.on_go_part(|a| later(move |u| u.go_part(&a)));
+    g.on_reasons_opened(|| later(Ui::reasons_opened));
+    // Done at once: a key is about the row as it stands now.
+    g.on_reason_key(|k| {
+        with(|u| u.reason_key(&k));
+    });
+    g.on_reason_list_chosen(|i| {
+        with(|u| u.reason_list(i.max(0) as usize));
+    });
+    g.on_reason_row_chosen(|i| {
+        with(|u| u.reason_row(i.max(0) as usize));
+    });
     g.on_step(|d| later(move |u| u.step(&d)));
     g.on_hide(|| later(Ui::hide));
     g.on_show(|a| {
@@ -1940,6 +2463,11 @@ fn wire_up(win: &StudioWindow) {
     g.on_earlier(|| later(|u| u.order(false)));
     g.on_later(|| later(|u| u.order(true)));
     g.on_set_text(|id, words, all| {
+        if studio_engine::secrets::holds_secret(&words) {
+            // Never capture the refused draft in a pending edit or dialog.
+            later(move |u| u.refuse_words(&id));
+            return;
+        }
         later(move |u| {
             let chain = u.through();
             u.edit(move |p| own::words_here(p, &chain, &id, &words, all));
@@ -2059,6 +2587,8 @@ fn wire_up(win: &StudioWindow) {
         });
     });
     g.on_why_not(|r| studio_engine::overrides::why_not(&r).into());
+    g.on_name_why_not(|n| studio_engine::who::why_no_name(&n).into());
+    g.on_who_is(|person, name| later(move |u| u.who_is(person, &name)));
     g.on_ask_made(|| later(Ui::ask_made));
     g.on_ask_cancelled(|| later(Ui::ask_cancelled));
     g.on_review_opened(|| later(Ui::review));
@@ -2097,6 +2627,7 @@ fn wire_up(win: &StudioWindow) {
             });
         });
     });
+    g.on_target_chosen(|| later(Ui::target_chosen));
     g.on_wire(|i| {
         later(move |u| {
             let Some(a) = u.selected.clone() else { return };
@@ -2180,7 +2711,11 @@ fn wire_up(win: &StudioWindow) {
     });
     g.on_save_part_note(|t| {
         later(move |u| {
-            let Some(a) = u.selected.clone() else { return };
+            if u.selected.is_none() {
+                return;
+            }
+            // The part the card shows: the one just chosen may still be read.
+            let a = u.wished_part.clone();
             u.edit(move |p| ops::note(p, &a, &t));
         });
     });
@@ -2220,13 +2755,9 @@ fn wire_up(win: &StudioWindow) {
     g.on_load_version(|n| later(move |u| u.edit(move |p| versions::load(p, &n))));
     g.on_compare_version(|n| later(move |u| u.compare(n.into())));
     g.on_build_version(|n| later(move |u| u.build(n.into())));
-    g.on_export_todo(|n| later(move |u| u.export(None, n.into())));
-    g.on_export_work_order(|n| {
-        later(move |u| {
-            let id = u.cur.clone();
-            u.export(Some(id), n.into());
-        })
-    });
+    g.on_show_changed(|| later(|u| u.show_changed()));
+    g.on_hand_over(|n| later(move |u| u.hand_over(n.into())));
+    g.on_go_reason(|id| later(move |u| u.go_reason(id.into())));
     g.on_start_build(|n| later(move |u| u.start_build(&n)));
 }
 
@@ -2304,14 +2835,32 @@ fn main() -> std::process::ExitCode {
     }
 }
 
+/// Who the window is from its start (the spec 2.3).
+fn at_start(
+    args: &[String],
+    env: &dyn Fn(&str) -> Option<String>,
+) -> studio_engine::Result<Option<studio_engine::who::Who>> {
+    // `--agent` with no name after it is given a bad one, and refused.
+    let agent = (args.iter().position(|a| a == "--agent"))
+        .map(|i| args.get(i + 1).map_or("", |v| v.as_str()));
+    let person = args.iter().any(|a| a == "--person");
+    studio_engine::who::window(person, agent, env)
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    // Before anything is made or opened.
+    let args: Vec<String> = std::env::args().collect();
+    let started = at_start(&args, &studio_engine::who::environment).map_err(|e| e.0)?;
     let repo = arg("--repo").map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
         PathBuf::from,
     );
     let name = arg("--project").unwrap_or_else(|| "trial".into());
     let (p, said) = projects::open_or_make(&repo, &name).map_err(|e| e.0)?;
-    let p = p.in_window();
+    let mut p = p.in_window();
+    if let Some(who) = started {
+        p = p.by(who);
+    }
     eprintln!("The project is in {}", p.root().display());
     slint::BackendSelector::new()
         .backend_name("winit".into())
@@ -2402,11 +2951,18 @@ fn open(win: &StudioWindow, p: Project, name: &str, said: Option<&str>) {
         style_was: StyleBoxes::default(),
         art_was: ArtBoxes::default(),
         info: None,
+        changes: 0,
+        old_open: false,
+        may_for: None,
+        may_part: None,
+        may_gen: 0,
+        wire_gen: 0,
         lib: vec![],
         thumbs: HashMap::new(),
         picked: String::new(),
         seen: seen.unwrap_or_default(),
         busy: false,
+        edit_clock: None,
         after: After::default(),
         drag: None,
         place: None,
@@ -2417,16 +2973,30 @@ fn open(win: &StudioWindow, p: Project, name: &str, said: Option<&str>) {
         look: ("Map".into(), "Midnight".into()),
         building: false,
         exporting: false,
+        handed: None,
+        hand_stop: false,
+        changing: false,
+        page_run: 0,
         designs: vec![],
         named: String::new(),
         asking: None,
+        person_file: studio_engine::who::person_file(),
         prior: None,
         came_from: HashMap::new(),
         review_run: 0,
         promotable: HashSet::new(),
+        reasons: reasons_tab::Tab::default(),
+        wishes: Ok(vec![]),
+        wish_funds: HashSet::new(),
+        part_funds: false,
+        part_stamp: String::new(),
+        screen_stamp: String::new(),
+        wished_part: String::new(),
+        wish_sent: None,
     };
     UI.with(|u| *u.borrow_mut() = Some(ui));
     with(|u| {
+        u.show_who();
         u.filter();
         u.lists();
         if let Some(e) = &unread {

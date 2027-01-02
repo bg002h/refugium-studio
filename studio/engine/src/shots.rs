@@ -25,7 +25,10 @@ pub fn program(p: &Project) -> PathBuf {
 /// Build the app in the project: its path is in the program, which is how it
 /// knows which source to show and watch.
 pub fn build(p: &Project) -> std::result::Result<PathBuf, String> {
-    let target = run_dir(p).join("target");
+    let target = p
+        .preview_target
+        .clone()
+        .unwrap_or_else(|| run_dir(p).join("target"));
     let o = Command::new("cargo")
         .current_dir(p.root().join("studio"))
         .args(["build", "-q", "--locked", "-p", "studio-app"])
@@ -165,7 +168,7 @@ fn own(p: &Project) -> std::result::Result<(PathBuf, PathBuf), String> {
 
 /// The app as the project's base commit has it, and a copy of that source:
 /// made once for a base commit, which takes some minutes.
-fn wallet(p: &Project) -> std::result::Result<(PathBuf, PathBuf), String> {
+pub(crate) fn wallet(p: &Project) -> std::result::Result<(PathBuf, PathBuf), String> {
     let commit = p
         .base()
         .ok_or("the project names no base commit to show the wallet's screen from")?;
@@ -619,6 +622,7 @@ fn run(
     shots: &[Shot],
 ) -> std::result::Result<Vec<Got>, String> {
     let mut app = Driven::start(p, prog, root)?;
+    let folder_in = crate::page::names_a_folder(p);
     let mut out = vec![];
     for s in shots {
         app.send(json!({"cmd": "go", "id": s.id, "route": s.route, "needs": s.needs}));
@@ -639,13 +643,28 @@ fn run(
             json!({"cmd": "shot","address": s.address.clone().unwrap_or_default(),
             "out": s.out.display().to_string()}),
         );
-        out.push(match app.wait("shot", 30) {
+        let shot = app.wait("shot", 30);
+        let remark = match &shot {
             None => Err("the app took no picture".into()),
             Some(v) => match v["problem"].as_str() {
                 Some(e) => Err(e.to_owned()),
                 None => Ok(v["remark"].as_str().map(str::to_owned)),
             },
-        });
+        };
+        // The rule of the page (the spec 6.3): no picture that shows a folder of
+        // this computer.
+        out.push(remark.and_then(|r| {
+            app.send(json!({"cmd": "seen", "from": s.id, "name": ""}));
+            let seen = app.wait("seen", 30);
+            // None at all: the app was drawing itself anew just then.
+            let texts = (seen.as_ref().and_then(|v| v["texts"].as_array()))
+                .filter(|t| !t.is_empty())
+                .ok_or("the app did not say what it shows")?;
+            if (texts.iter()).any(|t| t["text"].as_str().is_some_and(&folder_in)) {
+                return Err(crate::page::FOLDER.to_owned());
+            }
+            Ok(r)
+        }));
     }
     app.quit();
     Ok(out)

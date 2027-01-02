@@ -2,7 +2,7 @@
 //! `.studio/undo/` of the project (never committed).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -75,8 +75,13 @@ pub(crate) fn no_links<'a>(p: &Project, rels: impl IntoIterator<Item = &'a str>)
 }
 
 /// What Studio writes in its own folder.
-const OWN: [&str; 7] = [
+const OWN: [&str; 12] = [
     ".studio/.gitignore",
+    ".studio/overrides.json",
+    ".studio/undo/reasons.new",
+    ".studio/made.json",
+    ".studio/undo/wish-ids",
+    ".studio/wishes.json",
     ".studio/undo/lock",
     ".studio/undo/at",
     ".studio/undo/override-ids",
@@ -86,19 +91,69 @@ const OWN: [&str; 7] = [
 ];
 
 /// Held while a change is made, so the window and the command line take turns.
-pub struct Lock(#[allow(dead_code)] std::fs::File);
+/// The thread that holds it may ask for it again: what a change does in several
+/// steps is one turn.
+pub struct Lock {
+    _file: Option<std::fs::File>,
+    dir: PathBuf,
+    /// It is given back on the thread that took it.
+    _here: std::marker::PhantomData<*const ()>,
+}
+
+thread_local! {
+    /// The history folders this thread holds, one entry for each `Lock`.
+    static HELD: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(vec![]) };
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        HELD.with_borrow_mut(|h| {
+            if let Some(i) = h.iter().rposition(|d| *d == self.dir) {
+                h.remove(i);
+            }
+        });
+    }
+}
 
 pub fn lock(p: &Project) -> Result<Lock> {
+    Ok(turn(p, true)?.expect("waited for"))
+}
+
+/// The same, but `None` at once while another has the turn.
+pub(crate) fn try_lock(p: &Project) -> Result<Option<Lock>> {
+    turn(p, false)
+}
+
+fn turn(p: &Project, wait: bool) -> Result<Option<Lock>> {
     no_links(p, OWN)?;
     let d = dir(p);
+    let held = |file| {
+        HELD.with_borrow_mut(|h| h.push(d.clone()));
+        Lock {
+            _file: file,
+            dir: d.clone(),
+            _here: std::marker::PhantomData,
+        }
+    };
+    if HELD.with_borrow(|h| h.contains(&d)) {
+        return Ok(Some(held(None)));
+    }
     std::fs::create_dir_all(&d)?;
     let ignore = p.path(STUDIO_DIR).join(".gitignore");
     if !ignore.exists() {
         std::fs::write(&ignore, "undo/\n.gitignore\n")?;
     }
     let f = std::fs::File::create(d.join("lock"))?;
-    f.lock()?;
-    Ok(Lock(f))
+    if wait {
+        f.lock()?;
+    } else {
+        match f.try_lock() {
+            Ok(()) => {}
+            Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
+            Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
+        }
+    }
+    Ok(Some(held(Some(f))))
 }
 
 fn read_at(p: &Project) -> usize {
@@ -108,8 +163,16 @@ fn read_at(p: &Project) -> usize {
         .unwrap_or(0)
 }
 
+/// Written beside and renamed into place: a full disk leaves the old number.
 fn set_at(p: &Project, at: usize) -> Result<()> {
-    Ok(std::fs::write(dir(p).join("at"), at.to_string())?)
+    let new = dir(p).join("at.new");
+    let _ = std::fs::remove_file(&new);
+    let done = std::fs::write(&new, at.to_string())
+        .and_then(|()| std::fs::rename(&new, dir(p).join("at")));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    Ok(done?)
 }
 
 fn count(p: &Project) -> usize {
@@ -119,7 +182,11 @@ fn count(p: &Project) -> usize {
 }
 
 fn meta(p: &Project, n: usize) -> Result<Meta> {
-    let s = std::fs::read_to_string(dir(p).join(format!("{n}/meta.json")))?;
+    meta_in(&dir(p).join(n.to_string()))
+}
+
+fn meta_in(d: &Path) -> Result<Meta> {
+    let s = std::fs::read_to_string(d.join("meta.json"))?;
     serde_json::from_str(&s).map_err(|e| StudioError(format!("The undo history is damaged: {e}")))
 }
 
@@ -144,6 +211,22 @@ pub fn stamp(p: &Project) -> String {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_nanos());
     format!("{}:{t}", read_at(p))
+}
+
+/// Put `bytes` in one of Studio's own files, all or nothing: written `beside`
+/// it and renamed into place, so a full disk or a stop in the middle leaves the
+/// file as it was, and not half a file that nothing can read. The caller holds
+/// the lock and has looked for links.
+pub(crate) fn place(p: &Project, rel: &str, beside: &str, bytes: Option<&[u8]>) -> Result<()> {
+    let Some(b) = bytes else {
+        return put(p, rel, None);
+    };
+    let new = p.path(beside);
+    let done = std::fs::write(&new, b).and_then(|()| std::fs::rename(&new, p.path(rel)));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    Ok(done?)
 }
 
 /// Put bytes in a file (in place: Slint's reload does not see a replaced
@@ -186,12 +269,58 @@ pub fn record(
     modes: Modes,
 ) -> Result<()> {
     let at = read_at(p);
-    for n in at..count(p) {
-        std::fs::remove_dir_all(dir(p).join(n.to_string()))?;
+    write_step(p, at, at + 1, |d| keep(d, label, files, entries, modes))
+}
+
+/// Write step `n` and make `at` the place in the history. The step `n` and those
+/// after it give way to the new one; when it cannot be written they all stay, and
+/// nothing of the new one does.
+fn write_step(
+    p: &Project,
+    n: usize,
+    at: usize,
+    write: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
+    let new = dir(p).join("next");
+    let _ = std::fs::remove_dir_all(&new);
+    let end = count(p).max(n + 1);
+    let mut aside = vec![];
+    let mut placed = false;
+    let done = write(&new).and_then(|()| {
+        for i in n..end {
+            let d = dir(p).join(i.to_string());
+            // Anything else in a step's place stops the write.
+            if d.is_dir() {
+                let old = dir(p).join(format!("{i}.old"));
+                let _ = std::fs::remove_dir_all(&old);
+                std::fs::rename(&d, &old)?;
+                aside.push((old, d));
+            }
+        }
+        std::fs::rename(&new, dir(p).join(n.to_string()))?;
+        placed = true;
+        set_at(p, at)
+    });
+    if done.is_ok() {
+        for (old, _) in aside {
+            let _ = std::fs::remove_dir_all(old);
+        }
+    } else {
+        // A full disk has its room again for a caller that puts the files back.
+        let _ = std::fs::remove_dir_all(&new);
+        if placed {
+            let _ = std::fs::remove_dir_all(dir(p).join(n.to_string()));
+        }
+        for (old, d) in aside {
+            let _ = std::fs::rename(old, d);
+        }
     }
-    let d = dir(p).join(at.to_string());
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d)?;
+    done
+}
+
+/// Write a step into its folder `d`.
+fn keep(d: &Path, label: &str, files: &Files, entries: &made::Delta, modes: Modes) -> Result<()> {
+    std::fs::create_dir_all(d)?;
     let mut m = Meta {
         label: label.into(),
         files: vec![],
@@ -208,8 +337,7 @@ pub fn record(
         m.files.push((path.clone(), b.is_some(), a.is_some()));
     }
     let s = serde_json::to_string_pretty(&m).map_err(|e| StudioError(e.to_string()))?;
-    std::fs::write(d.join("meta.json"), s)?;
-    set_at(p, at + 1)
+    Ok(std::fs::write(d.join("meta.json"), s)?)
 }
 
 /// The last change, when nothing is undone since.
@@ -227,9 +355,17 @@ pub fn join(p: &Project, files: &Files, entries: &made::Delta) -> Result<()> {
     let n = at
         .checked_sub(1)
         .ok_or_else(|| StudioError("There is no change to add to.".into()))?;
-    join_into(p, n, files, entries)?;
-    // The stamp changes with every change.
-    set_at(p, at)
+    no_links(p, [format!("{STUDIO_DIR}/undo/{n}/meta.json").as_str()])?;
+    // Added to in a copy, which takes the step's place when it is whole. The
+    // stamp changes with every change.
+    write_step(p, n, at, |d| {
+        std::fs::create_dir_all(d)?;
+        for f in std::fs::read_dir(dir(p).join(n.to_string()))? {
+            let f = f?;
+            std::fs::copy(f.path(), d.join(f.file_name()))?;
+        }
+        add_to(d, files, entries)
+    })
 }
 
 /// How many changes are made (and not undone).
@@ -319,8 +455,12 @@ pub fn forget_last(p: &Project) -> Result<()> {
 
 fn join_into(p: &Project, n: usize, files: &Files, entries: &made::Delta) -> Result<()> {
     no_links(p, [format!("{STUDIO_DIR}/undo/{n}/meta.json").as_str()])?;
-    let mut m = meta(p, n)?;
-    let d = dir(p).join(n.to_string());
+    add_to(&dir(p).join(n.to_string()), files, entries)
+}
+
+/// Add a change to the step whose folder is `d`.
+fn add_to(d: &Path, files: &Files, entries: &made::Delta) -> Result<()> {
+    let mut m = meta_in(d)?;
     for (path, (b, a)) in files {
         let i = match m.files.iter().position(|f| f.0 == *path) {
             Some(i) => i,
@@ -363,6 +503,60 @@ pub(crate) fn put_back(p: &Project, files: &Files, modes: &Modes) -> Result<()> 
     Ok(())
 }
 
+/// `files` and the two records a change writes beside them, as they are now.
+pub(crate) fn with_own(p: &Project, files: &Files) -> Files {
+    let mut was = files.clone();
+    let ids = crate::overrides::counter(p);
+    let ids = ids.strip_prefix(p.root()).unwrap_or(&ids);
+    let own = [crate::made::path(), ids.to_string_lossy().into_owned()];
+    for path in own {
+        let now = std::fs::read(p.path(&path)).ok();
+        was.entry(path).or_insert_with(|| (now.clone(), now));
+    }
+    was
+}
+
+/// Run `write`, which writes a change and keeps its Undo step: the change is
+/// made with the step, or not at all. `was` holds every file it may write, as it
+/// is before and as it is to be; when `write` fails each is put back, and what
+/// cannot be is named.
+pub(crate) fn all_or_nothing<T>(
+    p: &Project,
+    label: &str,
+    was: &Files,
+    modes: &Modes,
+    write: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    write().or_else(|why| {
+        let label = label.trim_end_matches('.');
+        let stand: Vec<&str> = (was.iter())
+            .filter(|(path, change)| {
+                let one = Files::from([((*path).clone(), (*change).clone())]);
+                let failed = put_back(p, &one, modes).is_err();
+                match &change.0 {
+                    // A removed file that lost its mode is not as it was.
+                    Some(b) => {
+                        std::fs::read(p.path(path)).ok().as_ref() != Some(b)
+                            || failed && change.1.is_none()
+                    }
+                    None => p.path(path).is_file(),
+                }
+            })
+            .map(|(path, _)| path.as_str())
+            .collect();
+        err(if stand.is_empty() {
+            format!(
+                "Not made: “{label}”. Studio could not write it with its Undo step, so every file is as it was before. ({why})"
+            )
+        } else {
+            format!(
+                "“{label}” is half done: Studio could not write it with its Undo step ({why}), and could not put these files back, which stand changed with no Undo: {}.",
+                stand.join(", ")
+            )
+        })
+    })
+}
+
 /// What the next undo (`back`) or redo changes, from what it is to what it is
 /// to be; `None` when there is none, or its history cannot be read.
 pub(crate) fn next(p: &Project, back: bool) -> Option<Files> {
@@ -389,6 +583,8 @@ pub(crate) fn next(p: &Project, back: bool) -> Option<Files> {
 /// so that the steps on both sides still start from what is there.
 pub(crate) fn settle(p: &Project, path: &str, bytes: &[u8]) -> Result<()> {
     let _l = lock(p)?;
+    // First, so that the history is as it was when the file cannot be written.
+    put(p, path, Some(bytes))?;
     let at = read_at(p);
     let set = |n: usize, side: &str| -> Result<bool> {
         let mut m = meta(p, n)?;
@@ -416,7 +612,7 @@ pub(crate) fn settle(p: &Project, path: &str, bytes: &[u8]) -> Result<()> {
             break;
         }
     }
-    put(p, path, Some(bytes))
+    Ok(())
 }
 
 /// What an undo or redo did.
@@ -425,10 +621,13 @@ pub struct Stepped {
     pub files: Vec<String>,
 }
 
+/// Make step `n` again, or with `back` take it back, and move the place in the
+/// history with it: all of it, or nothing.
 fn step(p: &Project, n: usize, back: bool) -> Result<Stepped> {
     let m = meta(p, n)?;
     let d = dir(p).join(n.to_string());
     let mut plan = vec![];
+    let mut files = Files::new();
     // Every path the step writes, before the first is.
     let record = made::path();
     let entries = (!m.made.is_empty()).then_some(record.as_str());
@@ -470,16 +669,22 @@ fn step(p: &Project, n: usize, back: bool) -> Result<Stepped> {
         let mode = (from.is_none())
             .then(|| m.modes.iter().find(|x| x.0 == *path).map(|x| x.1))
             .flatten();
+        files.insert(path.clone(), (from, to.clone()));
         plan.push((path.clone(), to, mode));
     }
-    for (path, to, mode) in &plan {
-        put(p, path, to.as_deref())?;
-        if let Some(mode) = mode.filter(|_| to.is_some()) {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(p.path(path), std::fs::Permissions::from_mode(mode))?;
+    let label = format!("{}: {}", if back { "Undo" } else { "Redo" }, m.label);
+    let removed = modes(p, &files);
+    all_or_nothing(p, &label, &with_own(p, &files), &removed, || {
+        for (path, to, mode) in &plan {
+            put(p, path, to.as_deref())?;
+            if let Some(mode) = mode.filter(|_| to.is_some()) {
+                use std::os::unix::fs::PermissionsExt as _;
+                std::fs::set_permissions(p.path(path), std::fs::Permissions::from_mode(mode))?;
+            }
         }
-    }
-    made::apply(p, &m.made, back)?;
+        made::apply(p, &m.made, back)?;
+        set_at(p, if back { n } else { n + 1 })
+    })?;
     Ok(Stepped {
         label: m.label,
         files: plan.into_iter().map(|(p, ..)| p).collect(),
@@ -493,9 +698,7 @@ pub fn undo(p: &Project) -> Result<Stepped> {
     if at == 0 {
         return err("There is nothing to undo.");
     }
-    let s = step(p, at - 1, true)?;
-    set_at(p, at - 1)?;
-    Ok(s)
+    step(p, at - 1, true)
 }
 
 /// Make the last undone change again.
@@ -505,7 +708,52 @@ pub fn redo(p: &Project) -> Result<Stepped> {
     if at >= count(p) {
         return err("There is nothing to redo.");
     }
-    let s = step(p, at, false)?;
-    set_at(p, at + 1)?;
-    Ok(s)
+    step(p, at, false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What cannot be put back is named, and "Not made" is not said.
+    #[test]
+    fn what_cannot_be_put_back_is_named() {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let root = here.join("../target/tmp/unit-half-done");
+        let _ = std::fs::remove_dir_all(&root);
+        let rules = root.join(crate::zones::FILE);
+        std::fs::create_dir_all(rules.parent().unwrap()).unwrap();
+        std::fs::copy(here.join("../..").join(crate::zones::FILE), rules).unwrap();
+        for f in ["stays", "goes-back"] {
+            std::fs::write(root.join(f), "old").unwrap();
+        }
+        let rules = std::fs::read(root.join(crate::zones::FILE)).unwrap();
+        let manifest = crate::zones::Manifest::parse(&rules).unwrap();
+        let entry = root.join(manifest.ui_rel(&manifest.ui.entry));
+        std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        std::fs::write(entry, "").unwrap();
+        let p = Project::open(&root).unwrap();
+        let change = (Some(b"old".to_vec()), Some(b"new".to_vec()));
+        let was = Files::from([
+            ("goes-back".to_owned(), change.clone()),
+            ("stays".to_owned(), change),
+        ]);
+        let said = all_or_nothing(&p, "Changed two.", &was, &vec![], || {
+            std::fs::write(root.join("goes-back"), "new")?;
+            // A folder in its place: the old bytes cannot be written back.
+            std::fs::remove_file(root.join("stays"))?;
+            std::fs::create_dir(root.join("stays"))?;
+            err::<()>("the disk is full")
+        })
+        .unwrap_err()
+        .0;
+        assert_eq!(
+            said,
+            "“Changed two” is half done: Studio could not write it with its Undo step (the disk is full), and could not put these files back, which stand changed with no Undo: stays."
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("goes-back")).unwrap(),
+            "old"
+        );
+    }
 }

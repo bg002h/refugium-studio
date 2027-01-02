@@ -1,4 +1,4 @@
-//! Words with filled-in values. A text is shown as plain words with
+//! Words with filled-in values. A text is shown to the holder as plain words with
 //! `{name}` where the app fills a value in; the words change, the values stay.
 
 use std::ops::Range;
@@ -56,6 +56,7 @@ impl Template {
             .any(|p| matches!(p, Part::Words(w) if w.chars().any(char::is_alphanumeric)))
     }
 
+    /// The text as the holder sees and edits it.
     pub fn shown(&self) -> String {
         self.parts
             .iter()

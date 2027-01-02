@@ -196,7 +196,7 @@ fn a_failed_build_blames_the_words_only_when_they_are_why() {
     let run = |cargo: &str| {
         program(&bin.join("cargo"), cargo);
         let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
-        let o = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"))
+        let o = studio()
             .args([
                 "text",
                 &item.id,
@@ -284,6 +284,7 @@ fn a_command_that_shows_the_app_stays_off_the_desktop() {
         &["copy-screen", "start"][..],
         &["--json", "todo", "a"],
         &["work-order", "b", "c"],
+        &["hand-over", "a"],
     ] {
         let said = run(args);
         let n = said
@@ -442,7 +443,7 @@ fn an_undo_takes_back_one_edit_when_the_app_does_not_build() {
         "#!/bin/sh\necho 'error: no space' >&2\nexit 101\n",
     );
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
-    let o = std::process::Command::new(env!("CARGO_BIN_EXE_mr-studio"))
+    let o = studio()
         .args(["undo", "--project"])
         .arg(p.root())
         .env("PATH", path)
