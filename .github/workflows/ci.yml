@@ -41,6 +41,8 @@ jobs:
           persist-credentials: false
       - run: |
           unset STUDIO_SOURCE
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig1-dev
           pkg-config --exists fontconfig
           scripts/studio.sh cli --project ci screens | tee "$RUNNER_TEMP/screens"
           test -s "$RUNNER_TEMP/screens"
